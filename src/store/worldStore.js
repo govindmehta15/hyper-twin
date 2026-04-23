@@ -50,7 +50,17 @@ export const useWorldStore = create((set, get) => ({
   setTimeYear: (y) => set({ timeYear: y }),
   setTimeSpeed: (s) => set({ timeSpeed: s }),
 
-  // ── UI ────────────────────────────────────────────────────────────────────
+  // ── UI & Loading ──────────────────────────────────────────────────────────
+  loadingStatus: {
+    textures: false, // 3D Earth Textures
+    data: false,     // Socket World State
+    multiplayer: false,
+    visuals: false   // Map/GPU readiness
+  },
+  setLoadingStatus: (key, val) => set(s => ({
+    loadingStatus: { ...s.loadingStatus, [key]: val }
+  })),
+
   activePanel: 'stats',
   setActivePanel: (p) => set({ activePanel: p }),
   selectedPlayer: null,

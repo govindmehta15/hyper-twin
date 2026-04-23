@@ -398,3 +398,36 @@
 .hud-speed-indicator.visible {
   opacity: 1;
 }
+
+/* ── Coordinates Tag ── */
+.hud-coords-tag {
+  background: rgba(6,13,21,0.85);
+  border: 1px solid rgba(168, 85, 247, 0.3);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  color: #a855f7;
+  font-family: 'JetBrains Mono', monospace;
+  backdrop-filter: blur(6px);
+  letter-spacing: 0.5px;
+}
+
+/* ── HUD Slot Active State (GPS Sync) ── */
+.hud-slot.active {
+  background: rgba(104, 211, 145, 0.15);
+  border-color: #68d391;
+  box-shadow: 0 0 15px rgba(104, 211, 145, 0.4);
+}
+
+.hud-slot.active .hud-slot-icon {
+  animation: gpsPulse 2s infinite;
+}
+
+.hud-slot.active .hud-slot-key {
+  color: #68d391;
+}
+
+@keyframes gpsPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.1); }
+}

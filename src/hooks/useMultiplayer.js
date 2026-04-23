@@ -65,6 +65,8 @@ export function useMultiplayer(playerName) {
         setFlights(flights)
         if (iss) setISS(iss)
         if (wildfires) setWildfires(wildfires)
+        // Signal that initial sync is complete
+        useWorldStore.getState().setLoadingStatus('data', true)
       })
       socket.on('iss:update',       (d) => setISS(d))
       socket.on('wildfires:update', (w) => setWildfires(w))

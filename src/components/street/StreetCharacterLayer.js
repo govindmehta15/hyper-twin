@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import maplibregl from 'maplibre-gl'
-import { buildHumanoid, animateHumanoid } from './CharacterModel'
+import { buildHumanoid, animateHumanoid, buildFlyingCar, animateFlyingCar } from './CharacterModel'
 
 function getOrigin(map) {
   const c = map.getCenter()
@@ -78,12 +78,14 @@ function buildNPC() {
 }
 
 export class StreetCharacterLayer {
-  constructor(id = 'street-characters') {
+  constructor(id = 'street-characters', startLat, startLng) {
     this.id            = id
     this.type          = 'custom'
     this.renderingMode = '3d'
     this._ready        = false
     this._t            = 0
+    this._startLat     = startLat
+    this._startLng     = startLng
 
     this.selfModel  = null
     this.selfBones  = null
@@ -94,6 +96,8 @@ export class StreetCharacterLayer {
     this.selfAction = 'idle'
 
     this.playerMeshes = new Map()
+    this.worldObjects = new Map()
+    this.textureCache = new Map()
     this.npcs         = []
     this.npcGroup     = null
     this.npcCount     = 40
@@ -136,13 +140,53 @@ export class StreetCharacterLayer {
       fill.position.set(-100, 100, -100)
       this.scene.add(fill)
 
-      this.scene.fog = new THREE.Fog(0x000000, 100, 400)
+      this.scene.fog = new THREE.Fog(0x000204, 50, 600)
 
-      // Self character
-      const { root, bones } = buildHumanoid('#2244aa', '#c68642')
-      this.selfModel = root
+      // Futuristic Props: Holograms & Light Beams
+      this.holograms = []
+      this.beams     = []
+      
+      const beamGeo = new THREE.CylinderGeometry(0.5, 3.5, 300, 8, 1, true)
+      const beamMat = new THREE.MeshBasicMaterial({ 
+        color: 0x00ffcc, transparent: true, opacity: 0.1, side: THREE.DoubleSide, blending: THREE.AdditiveBlending 
+      })
+      
+      for(let i=0; i<15; i++) {
+        const beam = new THREE.Mesh(beamGeo, beamMat)
+        const lat = this._startLat + (Math.random()-0.5)*0.008
+        const lng = this._startLng + (Math.random()-0.5)*0.008
+        beam._lat = lat; beam._lng = lng
+        this.scene.add(beam)
+        this.beams.push(beam)
+      }
+
+      // Hologram billboard
+      const holoGeo = new THREE.PlaneGeometry(12, 18)
+      const holoMat = new THREE.MeshBasicMaterial({ 
+        color: 0x00f3ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, blending: THREE.AdditiveBlending 
+      })
+      for(let i=0; i<6; i++) {
+        const holo = new THREE.Mesh(holoGeo, holoMat)
+        holo._lat = this._startLat + (Math.random()-0.5)*0.006
+        holo._lng = this._startLng + (Math.random()-0.5)*0.006
+        holo._alt = 40 + Math.random()*40
+        this.scene.add(holo)
+        this.holograms.push(holo)
+      }
+
+      // Self character - Flying Car with Humanoid inside
+      const { root: car, seat } = buildFlyingCar('#63b3ed')
+      const { root: hum, bones } = buildHumanoid('#2244aa', '#c68642')
+      
+      // Scale humanoid down to fit in car
+      hum.scale.set(0.65, 0.65, 0.65)
+      hum.rotation.x = -0.5 // Slanted sitting pose
+      seat.add(hum)
+      
+      this.selfModel = car
       this.selfBones = bones
-      this.scene.add(root)
+      this.selfHum   = hum
+      this.scene.add(car)
 
       // NPC group
       this.npcGroup = new THREE.Group()
@@ -168,6 +212,35 @@ export class StreetCharacterLayer {
     this.selfLng    = lng
     this.camBearing = bearing
     this.selfAction = action
+  }
+
+  addWorldObject(id, lat, lng, type, text) {
+    if (this.worldObjects.has(id)) return
+    let mesh
+    if (type === 'tower') {
+      const geo = new THREE.BoxGeometry(4, 80, 4)
+      const mat = new THREE.MeshStandardMaterial({ color: 0x112244, emissive: 0x00ccff, emissiveIntensity: 0.5 })
+      mesh = new THREE.Mesh(geo, mat)
+      // Add glowing rings
+      for(let i=0; i<3; i++){
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.1, 8, 32), mat)
+        ring.position.y = 10 + i * 15
+        ring.rotation.x = Math.PI/2
+        mesh.add(ring)
+      }
+    } else if (type === 'image') {
+      // Use texture from cache or load new
+      const tex = this.textureCache.get(text) || new THREE.TextureLoader().load(text)
+      this.textureCache.set(text, tex)
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending })
+      mesh = new THREE.Sprite(mat)
+      mesh.scale.set(12, 18, 1)
+    } else {
+      mesh = makeSpeechSprite(text || 'NULL DATA', '#ff44aa')
+      mesh.scale.set(10, 2.5, 1)
+    }
+    this.scene.add(mesh)
+    this.worldObjects.set(id, { mesh, lat, lng, type, t: Math.random()*10 })
   }
 
   spawnNPCsAround(lat, lng) {
@@ -242,7 +315,11 @@ export class StreetCharacterLayer {
         const pos = lngLatToThree(this.selfLng, this.selfLat, 0, origin)
         this.selfModel.position.copy(pos)
         this.selfModel.rotation.y = -(this.camBearing * Math.PI) / 180
-        animateHumanoid(this.selfBones, this._t, this.selfAction)
+        
+        // Animate the car hover
+        animateFlyingCar(this.selfModel, this._t, this.selfAction)
+        // Animate the humanoid (slight idle movement while sitting)
+        animateHumanoid(this.selfBones, this._t, 'idle')
       }
 
       // Other players
@@ -275,6 +352,27 @@ export class StreetCharacterLayer {
         }
         npc.root.position.copy(lngLatToThree(npc.lng, npc.lat, 0, origin))
         animateHumanoid(npc.bones, npc.t, 'walking')
+      }
+
+      // Animate Beams & Holograms
+      for(const b of this.beams) {
+        b.position.copy(lngLatToThree(b._lng, b._lat, 150, origin))
+        b.rotation.y += 0.005
+      }
+      for(const h of this.holograms) {
+        h.position.copy(lngLatToThree(h._lng, h._lat, h._alt, origin))
+        h.rotation.y = Math.sin(this._t * 0.5) * 0.2 + this.camBearing * Math.PI / 180 + Math.PI/2
+        h.position.y += Math.sin(this._t + h._alt) * 2
+      }
+
+      // World Objects
+      for(const obj of this.worldObjects.values()) {
+        const pos = lngLatToThree(obj.lng, obj.lat, obj.type === 'tower' ? 40 : 25, origin)
+        obj.mesh.position.copy(pos)
+        if (obj.type === 'holo') {
+          obj.mesh.rotation.y = this.camBearing * Math.PI / 180
+          obj.mesh.position.y += Math.sin(this._t + obj.t) * 1.5
+        }
       }
 
       // MapLibre 5 passes Float64Array; Three.js Matrix4 needs Float32

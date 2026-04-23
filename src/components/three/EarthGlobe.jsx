@@ -1,7 +1,8 @@
-import { useRef, useMemo } from 'react'
+import { useRef, useMemo, useEffect } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Sphere, useTexture, Stars, Html } from '@react-three/drei'
 import * as THREE from 'three'
+import { useWorldStore } from '../../store/worldStore'
 
 export const EARTH_RADIUS = 2
 
@@ -97,13 +98,22 @@ export default function EarthGlobe({ onClick, onDoubleClick }) {
   const globeRef = useRef()
   const cloudRef = useRef()
 
-  // Earth textures from public Three.js CDN
+  // Earth textures from local public directory
   const [earthMap, earthBump, earthSpec, cloudMap] = useTexture([
-    'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/earth_atmos_2048.jpg',
-    'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/earth_normal_2048.jpg',
-    'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/earth_specular_2048.jpg',
-    'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/earth_clouds_1024.png',
+    '/textures/planets/earth_atmos_2048.jpg',
+    '/textures/planets/earth_normal_2048.jpg',
+    '/textures/planets/earth_specular_2048.jpg',
+    '/textures/planets/earth_clouds_1024.png',
   ])
+
+  useEffect(() => {
+    // Once this renders, textures are loaded
+    if (earthMap && earthBump && earthSpec && cloudMap) {
+      useWorldStore.getState().setLoadingStatus('textures', true)
+      // Visuals are officially ready when the major scene components are on GPU
+      useWorldStore.getState().setLoadingStatus('visuals', true)
+    }
+  }, [earthMap, earthBump, earthSpec, cloudMap])
 
   useFrame((_, delta) => {
     if (cloudRef.current) cloudRef.current.rotation.y += delta * 0.015

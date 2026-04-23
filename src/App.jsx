@@ -12,6 +12,7 @@ import SearchBar from './components/SearchBar'
 import LiveStats from './components/LiveStats'
 import TimeControl from './components/TimeControl'
 import StreetWorld from './components/street/StreetWorld'
+import LoadingOverlay from './components/LoadingOverlay'
 import './App.css'
 
 function MultiplayerBridge({ name }) {
@@ -77,6 +78,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <LoadingOverlay />
       {joined && <MultiplayerBridge name={playerName} />}
       <SpeechCleaner />
       <WeatherFetcher />

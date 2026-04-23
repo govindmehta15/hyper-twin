@@ -64,7 +64,20 @@ const QUESTS = [
   { id: 3, title: 'Globe Trotter', task: 'Travel 100km on foot', progress: 0, total: 100 },
 ]
 
-export default function GameHUD({ bearing = 0, speed = 'idle', address = '', zoom = 18, onZoomChange }) {
+export default function GameHUD({
+  bearing = 0,
+  speed = 'idle',
+  address = '',
+  zoom = 18,
+  onZoomChange,
+  coords,
+  isGpsSynced,
+  onGpsToggle,
+  cameraMode,
+  setCameraMode,
+  speedMode,
+  setSpeedMode
+}) {
   const self    = useWorldStore(s => s.self)
   const players = useWorldStore(s => s.players)
   const [hp]    = useState(100)
@@ -102,6 +115,9 @@ export default function GameHUD({ bearing = 0, speed = 'idle', address = '', zoo
       {/* ── TOP RIGHT — Location + nearby ── */}
       <div className="hud-location">
         {address && <div className="hud-address-tag">📍 {address}</div>}
+        <div className="hud-coords-tag">
+          📡 {coords?.lat?.toFixed(5)}, {coords?.lng?.toFixed(5)}
+        </div>
         <div className="hud-nearby">
           <span className="hud-nearby-dot" />
           {nearbyCount} players nearby
@@ -130,7 +146,15 @@ export default function GameHUD({ bearing = 0, speed = 'idle', address = '', zoo
       {/* ── BOTTOM LEFT — Hotkeys ── */}
       {showHints && (
         <div className="hud-hotkeys">
-          {[['W/A/S/D','Move'],['Shift','Sprint'],['Mouse','Look'],['Scroll','Zoom'],['Enter','Chat'],['Esc','Globe view']].map(([k, v]) => (
+          {[
+            ['WASD', 'Move'],
+            ['Shift', 'Sprint'],
+            ['Q/E', 'Tilt Up/Dn'],
+            ['C', 'Cam Mode'],
+            ['V', 'Speed Mode'],
+            ['Z', 'Reset Zoom'],
+            ['Esc', 'Globe View']
+          ].map(([k, v]) => (
             <div key={k} className="hud-hotkey">
               <kbd>{k}</kbd>
               <span>{v}</span>
@@ -141,12 +165,42 @@ export default function GameHUD({ bearing = 0, speed = 'idle', address = '', zoo
 
       {/* ── BOTTOM RIGHT — Action slots ── */}
       <div className="hud-action-slots">
-        {['🗺️','💬','📡','⭐'].map((icon, i) => (
-          <div key={i} className="hud-slot">
-            <span className="hud-slot-icon">{icon}</span>
-            <span className="hud-slot-key">{i + 1}</span>
-          </div>
-        ))}
+        <div className={`hud-slot ${isGpsSynced ? 'active' : ''}`} onClick={onGpsToggle} title="Sync Live GPS">
+          <span className="hud-slot-icon">🛰️</span>
+          <span className="hud-slot-key">GPS</span>
+        </div>
+
+        {/* Camera Modes */}
+        <div className={`hud-slot ${cameraMode === 'first-person' ? 'active' : ''}`} onClick={() => setCameraMode('first-person')} title="1st Person View">
+          <span className="hud-slot-icon">👁️</span>
+          <span className="hud-slot-key">FPV</span>
+        </div>
+        <div className={`hud-slot ${cameraMode === 'third-person' ? 'active' : ''}`} onClick={() => setCameraMode('third-person')} title="3rd Person View">
+          <span className="hud-slot-icon">👤</span>
+          <span className="hud-slot-key">3PV</span>
+        </div>
+        <div className={`hud-slot ${cameraMode === 'orbital' ? 'active' : ''}`} onClick={() => setCameraMode('orbital')} title="Orbital Drone View">
+          <span className="hud-slot-icon">🚁</span>
+          <span className="hud-slot-key">ORB</span>
+        </div>
+        <div className={`hud-slot ${cameraMode === 'cinematic-back' ? 'active' : ''}`} onClick={() => setCameraMode('cinematic-back')} title="Cinematic Wide Follow">
+          <span className="hud-slot-icon">🎬</span>
+          <span className="hud-slot-key">CINE</span>
+        </div>
+
+        {/* Speed Modes */}
+        <div className={`hud-slot ${speedMode === 'walk' ? 'active' : ''}`} onClick={() => setSpeedMode('walk')} title="Walking Speed">
+          <span className="hud-slot-icon">🚶</span>
+          <span className="hud-slot-key">WLK</span>
+        </div>
+        <div className={`hud-slot ${speedMode === 'jog' ? 'active' : ''}`} onClick={() => setSpeedMode('jog')} title="Jogging Speed">
+          <span className="hud-slot-icon">🏃</span>
+          <span className="hud-slot-key">JOG</span>
+        </div>
+        <div className={`hud-slot ${speedMode === 'sprint' ? 'active' : ''}`} onClick={() => setSpeedMode('sprint')} title="Hyper Sprint">
+          <span className="hud-slot-icon">⚡</span>
+          <span className="hud-slot-key">SPRT</span>
+        </div>
       </div>
 
       {/* ── ZOOM controls ── */}

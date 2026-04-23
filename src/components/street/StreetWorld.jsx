@@ -6,6 +6,7 @@ import { useWorldStore } from '../../store/worldStore'
 import { sendMove } from '../../hooks/useMultiplayer'
 import GameHUD from './GameHUD'
 import FutureFX from './FutureFX'
+import { BILLBOARD_DATA } from '../../data/billboards'
 import './StreetWorld.css'
 
 const NOW_YEAR = new Date().getFullYear()
@@ -21,7 +22,7 @@ const BASE = ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0
 
 // ── Layer factories ───────────────────────────────────────────────────────────
 
-// 1. Main building mass — dark concrete/glass body
+// 1. Building Base - Dark metal/carbon fiber body
 function makeBuildingBody(src) {
   return {
     id: 'ht-building-body',
@@ -30,17 +31,58 @@ function makeBuildingBody(src) {
     paint: {
       'fill-extrusion-color': [
         'interpolate', ['linear'], H,
-        0,   '#0d1117',   // ground — near black
-        8,   '#111820',   // low rise — dark concrete
-        20,  '#0e1c2a',   // mid — dark blue-grey
-        50,  '#091624',   // high rise — deep midnight blue
-        100, '#060e1a',   // skyscraper — near-void black
-        200, '#040b14',
+        0, '#001a2c',   // obsidian base
+        40, '#090214',   // refractive core
+        150, '#12011c',   // titan peak
       ],
       'fill-extrusion-height': H,
       'fill-extrusion-base': BASE,
-      'fill-extrusion-opacity': 0.95,
+      'fill-extrusion-opacity': [
+        'interpolate', ['linear'], ['zoom'],
+        14, 0.45,
+        18, 0.82
+      ],
       'fill-extrusion-vertical-gradient': true,
+    },
+  }
+}
+
+// 1b. Foundational Base Glow - The energy pad of the structure
+function makeBuildingBaseGlow(src) {
+  return {
+    id: 'ht-building-base-glow',
+    type: 'fill-extrusion',
+    source: src, 'source-layer': 'building', minzoom: 15,
+    paint: {
+      'fill-extrusion-color': [
+        'interpolate', ['linear'], H,
+        0, '#00f0ff',   // residential → cyan base
+        50, '#ff00ea5e',   // tall → magenta base
+        150, '#ffff00',   // titanic → gold base
+      ],
+      'fill-extrusion-height': ['+', BASE, 0.6],
+      'fill-extrusion-base': BASE,
+      'fill-extrusion-opacity': 0.85,
+    },
+  }
+}
+
+// 1c. Structural "Ribs" - Height-aware light ribs
+function makeBuildingRibs(src) {
+  return {
+    id: 'ht-building-ribs',
+    type: 'fill-extrusion',
+    source: src, 'source-layer': 'building', minzoom: 16,
+    paint: {
+      'fill-extrusion-color': [
+        'interpolate', ['linear'], H,
+        0, '#00ffea',
+        40, '#ae00ff',
+        150, '#ff9900',
+      ],
+      'fill-extrusion-height': ['*', ['floor', ['/', H, 12]], 12.1],
+      'fill-extrusion-base': ['*', ['floor', ['/', H, 12]], 12],
+      'fill-extrusion-opacity': 0.8,
     },
   }
 }
@@ -54,9 +96,25 @@ function makeBuildingWindows(src) {
     paint: {
       'fill-extrusion-color': [
         'interpolate', ['linear'], H,
-        0,   '#ff9944',
-        20,  '#ffcc66',
-        60,  '#88ccff',   // upper floors → cooler blue-white office light
+        0, '#ff9944',
+        2, '#ff9944',
+        5, '#ff9944',
+        7, '#ff9944',
+        10, '#ff9944',
+        15, '#ff9944',
+        20, '#ffcc66',
+        30, '#ffcc66',
+        40, '#ffcc66',
+        50, '#ffcc66',
+        60, '#88ccff',   // upper floors → cooler blue-white office light
+        70, '#88ccff',
+        80, '#88ccff',
+        90, '#88ccff',
+        100, '#88ccff',
+        110, '#88ccff',
+        120, '#88ccff',
+        130, '#88ccff',
+        140, '#88ccff',
         150, '#aaddff',
       ],
       'fill-extrusion-height': H,
@@ -82,53 +140,89 @@ function makeBuildingRoofGlow(src) {
     paint: {
       'fill-extrusion-color': [
         'interpolate', ['linear'], H,
-        30,  '#00ccff',
-        80,  '#0088ff',
-        150, '#aa44ff',   // supertalls → violet crown
+        0, '#00ffe1',   // small shops → glowing teal
+        8, '#00d4ff',   // residential → electric azure
+        25, '#7000ff',   // mid-rise → deep violet
+        60, '#ff00ea',   // skyscrapers → hot magenta
+        120, '#00ffff',   // supertalls → bright cyber-cyan
+        250, '#ffffff',   // megastructures → pure aether white
       ],
-      'fill-extrusion-height': ['+', H, 0.8],
+      'fill-extrusion-height': ['+', H, 1.2],
       'fill-extrusion-base': H,
       'fill-extrusion-opacity': [
-        'interpolate', ['linear'], ['zoom'], 15, 0.4, 18, 0.7,
+        'interpolate', ['linear'], ['zoom'],
+        15, 0.55,
+        18, 0.95
       ],
     },
   }
 }
 
-// 4. Road glow — wide blurred line underneath road markings
+// 4. Road Core - The actual asphalt / energy bed
 function makeRoadGlow(src) {
   return {
     id: 'ht-road-glow',
     type: 'line',
     source: src, 'source-layer': 'transportation', minzoom: 14,
-    filter: ['in', ['get', 'class'], ['literal', ['motorway','trunk','primary','secondary','tertiary','residential']]],
+    filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'service', 'pedestrian', 'track', 'footway', 'cycleway', 'path', 'bridleway', 'steps', 'pier']]],
     paint: {
       'line-color': [
         'match', ['get', 'class'],
-        'motorway', '#ff6600',
-        'trunk',    '#ff6600',
-        'primary',  '#0077ff',
-        'secondary','#0055cc',
-        '#003399',
+        'motorway', '#00ffee',
+        'trunk', '#00ffee',
+        'primary', '#009dff',
+        'secondary', '#bd00ff',
+        'tertiary', '#ff00d9',
+        'residential', '#8c00ff',
+        'service', '#ff6600',   // service → orange glow
+        'track', '#00ff00',   // track → toxic green
+        'pedestrian', '#00ffa2',
+        'cycleway', '#ffff00',   // cycle → yellow glow
+        'path', '#00ffff',
+        'steps', '#ffffff',   // steps → white neon
+        'pier', '#00ccff',
+        '#6366f1',
       ],
-      'line-opacity': 0.25,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 14, 8, 18, 28],
-      'line-blur': 12,
+      'line-opacity': [
+        'interpolate', ['linear'], ['zoom'],
+        14, 0.08,   // Minimal glow when high
+        16, 0.35,
+        18, 0.65    // High-fidelity glow when near
+      ],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 14, 4, 16, 12, 18, 48],
+      'line-blur': [
+        'interpolate', ['linear'], ['zoom'],
+        14, 1,      // Sharper when out
+        16, 8,
+        18, 22
+      ],
     },
   }
 }
 
-// 5. Road surface — bright neon centerline
+// 5. Road Data Conduits - Pulsing double lines
 function makeRoadNeon(src) {
   return {
     id: 'ht-road-neon',
     type: 'line',
     source: src, 'source-layer': 'transportation', minzoom: 15,
-    filter: ['in', ['get', 'class'], ['literal', ['primary','secondary','tertiary','residential']]],
+    filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'motorway', 'trunk', 'residential', 'pedestrian', 'cycleway', 'path']]],
     paint: {
-      'line-color': '#1a66ff',
-      'line-opacity': 0.55,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 15, 1, 18, 2.5],
+      'line-color': [
+        'match', ['get', 'class'],
+        'motorway', '#ffffff',
+        'primary', '#00f3ff',
+        'secondary', '#ff00d9',
+        'cycleway', '#ffff00',
+        '#00ffa2'
+      ],
+      'line-opacity': [
+        'interpolate', ['linear'], ['zoom'],
+        15, 0.1,
+        18, 0.8
+      ],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.6, 18, 1.8],
+      'line-dasharray': [1.5, 3],
     },
   }
 }
@@ -141,9 +235,9 @@ function throttle(fn, ms) {
 
 // Project a point `dist` metres ahead of (lat, lng) in direction `bearingDeg`
 function projectAhead(lat, lng, bearingDeg, distM) {
-  const R      = 6378137
-  const dLat   = (distM / R) * Math.cos((bearingDeg * Math.PI) / 180)
-  const dLng   = (distM / (R * Math.cos((lat * Math.PI) / 180))) * Math.sin((bearingDeg * Math.PI) / 180)
+  const R = 6378137
+  const dLat = (distM / R) * Math.cos((bearingDeg * Math.PI) / 180)
+  const dLng = (distM / (R * Math.cos((lat * Math.PI) / 180))) * Math.sin((bearingDeg * Math.PI) / 180)
   return {
     lat: lat + dLat * (180 / Math.PI),
     lng: lng + dLng * (180 / Math.PI),
@@ -152,30 +246,40 @@ function projectAhead(lat, lng, bearingDeg, distM) {
 
 export default function StreetWorld({ startLat, startLng, onExit }) {
   const containerRef = useRef(null)
-  const mapRef       = useRef(null)
-  const layerRef     = useRef(null)
-  const keysRef      = useRef(new Set())
-  const stateRef     = useRef({
+  const mapRef = useRef(null)
+  const layerRef = useRef(null)
+  const keysRef = useRef(new Set())
+  const stateRef = useRef({
     lat: startLat, lng: startLng,
     bearing: 0,
     pitch: 68,        // high pitch = looking forward, ground visible
+    targetPitch: 68,
     zoom: 18.8,
+    targetZoom: 18.8,
+    cameraMode: 'third-person',
+    speedMode: 'jog',
     camOffsetM: 12,   // how many metres the camera lags behind character
     action: 'idle',
     pointerLocked: false,
   })
-  const lastRef     = useRef(null)
-  const rafRef      = useRef(null)
-  const geocodeRef  = useRef(null)
+  const lastRef = useRef(null)
+  const rafRef = useRef(null)
+  const geocodeRef = useRef(null)
 
-  const [locked,  setLocked]  = useState(false)
+  const [locked, setLocked] = useState(false)
   const [bearing, setBearing] = useState(0)
-  const [speed,   setSpeed]   = useState('idle')
+  const [speed, setSpeed] = useState('idle')
   const [address, setAddress] = useState('')
-  const [zoom,    setZoom]    = useState(18.8)
+  const [zoom, setZoom] = useState(18.8)
+  const [cameraMode, setCameraMode] = useState('third-person')
+  const [speedMode, setSpeedMode] = useState('jog')
+  const [isGpsSynced, setGpsSynced] = useState(false)
+  const [isMobile, setIsMobile] = useState('ontouchstart' in window)
+  const [joy, setJoy] = useState({ x: 0, y: 0, active: false })
+  const [coords, setCoords] = useState({ lat: startLat, lng: startLng })
 
-  const self     = useWorldStore(s => s.self)
-  const players  = useWorldStore(s => s.players)
+  const self = useWorldStore(s => s.self)
+  const players = useWorldStore(s => s.players)
   const speaking = useWorldStore(s => s.speaking)
   const timeYear = useWorldStore(s => s.timeYear) ?? NOW_YEAR
 
@@ -191,30 +295,54 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
         const a = d.address || {}
         setAddress(
           [a.road || a.pedestrian || a.footway,
-           a.suburb || a.neighbourhood,
-           a.city || a.town || a.village || a.county]
-          .filter(Boolean).slice(0, 2).join(', ')
+          a.suburb || a.neighbourhood,
+          a.city || a.town || a.village || a.county]
+            .filter(Boolean).slice(0, 2).join(', ')
         )
-      } catch {}
+      } catch { }
     }, 2000)
   }, [])
 
   // ── Map init ──────────────────────────────────────────────────────────────
   useEffect(() => {
-    const s   = stateRef.current
+    const s = stateRef.current
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style:     MAP_STYLE_URL,
-      center:    [startLng, startLat],
-      zoom:      s.zoom,
-      pitch:     s.pitch,
-      bearing:   s.bearing,
+      style: MAP_STYLE_URL,
+      center: [startLng, startLat],
+      zoom: s.zoom,
+      pitch: s.pitch,
+      bearing: s.bearing,
       antialias: true,
-      maxZoom:   20,
+      maxZoom: 22,
+      maxPitch: 85,
+      maxTileCacheSize: 200,
+      localIdeographFontFamily: "'Segoe UI', sans-serif"
     })
     mapRef.current = map
 
     map.on('load', () => {
+      // ── Fallback for missing imagery (MapTiler sprites sometimes miss icons) ──
+      map.on('styleimagemissing', (e) => {
+        const id = e.id
+        // Provide a "Technical Data Node" as fallback (minimalist glowing cross)
+        const size = 64
+        const data = new Uint8Array(size * size * 4)
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const idx = (y * size + x) * 4
+            // Create a small crosshair pattern
+            const isCross = (Math.abs(x - size / 2) < 4 && Math.abs(y - size / 2) < 14) ||
+              (Math.abs(y - size / 2) < 4 && Math.abs(x - size / 2) < 14)
+            const val = isCross ? 255 : 0
+            data[idx] = data[idx + 1] = data[idx + 2] = val
+            data[idx + 3] = val
+          }
+        }
+        // Use sdf: true to prevent "Cannot mix SDF and non-SDF" errors
+        map.addImage(id, { width: size, height: size, data }, { sdf: true })
+      })
+
       const styleLayers = map.getStyle().layers
 
       // ── Detect vector sources ─────────────────────────────────────────────────
@@ -227,30 +355,57 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
       // ── Remove flat building layers ───────────────────────────────────────────
       for (const l of styleLayers) {
         if (l['source-layer'] === 'building' || l.id.toLowerCase().includes('building')) {
-          try { map.removeLayer(l.id) } catch {}
+          try { map.removeLayer(l.id) } catch { }
         }
       }
 
       // ── Inject futuristic lighting layers (order matters — back to front) ─────
-      const tryAdd = (layer) => { try { map.addLayer(layer) } catch(e) { console.warn(layer.id, e.message) } }
+      const tryAdd = (layer) => { try { map.addLayer(layer) } catch (e) { console.warn(layer.id, e.message) } }
 
       if (roadSource) {
-        tryAdd(makeRoadGlow(roadSource))    // wide blurred glow under roads
-        tryAdd(makeRoadNeon(roadSource))    // bright neon centerlines
+        tryAdd(makeRoadGlow(roadSource))
+        tryAdd(makeRoadNeon(roadSource))
       }
+      // ── Sky Layer ──
+      tryAdd({
+        id: 'ht-sky',
+        type: 'sky',
+        paint: {
+          'sky-type': 'atmosphere',
+          'sky-atmosphere-sun': [0.0, 90.0],
+          'sky-atmosphere-sun-intensity': 15
+        }
+      })
       if (buildingSource) {
-        tryAdd(makeBuildingBody(buildingSource))       // dark mass
-        tryAdd(makeBuildingWindows(buildingSource))    // warm window glow
-        tryAdd(makeBuildingRoofGlow(buildingSource))   // cyan/violet roof rim
+        tryAdd(makeBuildingBody(buildingSource))
+        tryAdd(makeBuildingBaseGlow(buildingSource))   // New energy pad
+        tryAdd(makeBuildingRibs(buildingSource))
+        tryAdd(makeBuildingWindows(buildingSource))
+        tryAdd(makeBuildingRoofGlow(buildingSource))
         console.log('✓ Futuristic buildings from source:', buildingSource)
       }
 
       // ── Three.js character layer (renders on top) ─────────────────────────────
-      const layer = new StreetCharacterLayer('chars')
+      const layer = new StreetCharacterLayer('chars', startLat, startLng)
       layerRef.current = layer
       map.addLayer(layer)
 
       layer.spawnNPCsAround(startLat, startLng)
+
+      // Inject persistent world objects at real coordinates
+      layer.addWorldObject('ht-center-tower', startLat + 0.001, startLng + 0.0005, 'tower', 'Cyber Core')
+
+      // Load billboards from database
+      BILLBOARD_DATA.forEach(ad => {
+        const latOffset = (Math.random() - 0.5) * 0.002
+        const lngOffset = (Math.random() - 0.5) * 0.002
+        // Use database coords or relative to player for demo
+        const finalLat = startLat + latOffset
+        const finalLng = startLng + lngOffset
+        const val = ad.type === 'image' ? ad.imageUrl : (ad.content || ad.title)
+        layer.addWorldObject(ad.id, finalLat, finalLng, ad.type, val)
+      })
+
       reverseGeocode(startLat, startLng)
     })
 
@@ -272,7 +427,7 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
     const onMouseMove = (e) => {
       if (!s.pointerLocked) return
       s.bearing = ((s.bearing + e.movementX * SENS) + 360) % 360
-      s.pitch   = Math.max(40, Math.min(78, s.pitch - e.movementY * SENS * 0.5))
+      s.pitch = Math.max(40, Math.min(78, s.pitch - e.movementY * SENS * 0.5))
       setBearing(s.bearing)
 
       // Update map view for third-person: center is slightly ahead of player
@@ -286,19 +441,29 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
     // ── Scroll zoom ───────────────────────────────────────────────────────────
     const onWheel = (e) => {
       e.preventDefault()
-      s.zoom = Math.max(16.5, Math.min(20.5, s.zoom + (e.deltaY > 0 ? -0.35 : 0.35)))
-      // Also change cam offset (zoom in = closer behind player)
-      s.camOffsetM = Math.max(3, Math.min(30, s.camOffsetM - (e.deltaY > 0 ? -1.5 : 1.5)))
-      map.setZoom(s.zoom)
-      setZoom(s.zoom)
+      const d = e.deltaY * (e.deltaMode === 1 ? 40 : 1)
+      s.targetZoom = Math.max(10, Math.min(22, s.targetZoom - d * 0.002))
     }
     canvas.addEventListener('wheel', onWheel, { passive: false })
 
     // ── Keyboard ──────────────────────────────────────────────────────────────
     const onKeyDown = (e) => {
       const k = e.key.toLowerCase()
-      if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift',' '].includes(k)) {
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'q', 'e', 'z'].includes(k)) {
         keysRef.current.add(k); e.preventDefault()
+      }
+      if (k === 'c') {
+        const modes = ['third-person', 'first-person', 'orbital', 'cinematic-back']
+        s.cameraMode = modes[(modes.indexOf(s.cameraMode) + 1) % modes.length]
+        setCameraMode(s.cameraMode)
+      }
+      if (k === 'v') {
+        const speeds = ['walk', 'jog', 'sprint']
+        s.speedMode = speeds[(speeds.indexOf(s.speedMode) + 1) % speeds.length]
+        setSpeedMode(s.speedMode)
+      }
+      if (k === 'z') {
+        s.targetZoom = 18.8
       }
       if (k === 'escape') {
         if (document.pointerLockElement) { document.exitPointerLock(); return }
@@ -307,47 +472,116 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
     }
     const onKeyUp = (e) => keysRef.current.delete(e.key.toLowerCase())
     document.addEventListener('keydown', onKeyDown)
-    document.addEventListener('keyup',   onKeyUp)
+    document.addEventListener('keyup', onKeyUp)
+
+    // ── Mobile Touch Events ───────────────────────────────────────────────────
+    const touchState = { startX: 0, startY: 0, lastX: 0, lastY: 0 }
+    const onTouchStart = (e) => {
+      const t = e.touches[0]
+      touchState.startX = t.clientX; touchState.startY = t.clientY
+      touchState.lastX = t.clientX; touchState.lastY = t.clientY
+      // If bottom half, activate joystick
+      if (t.clientY > window.innerHeight * 0.6) {
+        setJoy({ x: 0, y: 0, active: true })
+      }
+    }
+    const onTouchMove = (e) => {
+      const t = e.touches[0]
+      const dx = t.clientX - touchState.lastX
+      const dy = t.clientY - touchState.lastY
+      touchState.lastX = t.clientX; touchState.lastY = t.clientY
+
+      if (joy.active) {
+        const jx = Math.max(-1, Math.min(1, (t.clientX - touchState.startX) / 60))
+        const jy = Math.max(-1, Math.min(1, (t.clientY - touchState.startY) / 60))
+        setJoy({ x: jx, y: jy, active: true })
+      } else {
+        // Camera rotation
+        s.bearing = ((s.bearing + dx * 0.4) + 360) % 360
+        s.pitch = Math.max(40, Math.min(78, s.pitch - dy * 0.2))
+        setBearing(s.bearing)
+        map.setBearing(s.bearing); map.setPitch(s.pitch)
+      }
+    }
+    const onTouchEnd = () => setJoy({ x: 0, y: 0, active: false })
+
+    canvas.addEventListener('touchstart', onTouchStart)
+    canvas.addEventListener('touchmove', onTouchMove)
+    canvas.addEventListener('touchend', onTouchEnd)
 
     // ── Walk loop ─────────────────────────────────────────────────────────────
-    const WALK_SPD   = 0.0000045   // ~5 km/h in degrees/ms
-    const SPRINT_SPD = 0.0000145   // ~16 km/h
+    const WALK_SPD = 0.0000025   // Slow stroll
+    const JOG_SPD = 0.0000065   // Standard travel
+    const SPRINT_SPD = 0.0000165   // High speed
 
     const emitMove = throttle((lat, lng, brng, action) => {
       sendMove(lat, lng, action, brng)
       reverseGeocode(lat, lng)
+      setCoords({ lat, lng })
     }, 100)
 
     const tick = () => {
       rafRef.current = requestAnimationFrame(tick)
       const now = performance.now()
-      const dt  = Math.min(now - (lastRef.current || now), 60)
+      const dt = Math.min(now - (lastRef.current || now), 60)
       lastRef.current = now
 
-      const keys   = keysRef.current
-      const sprint = keys.has('shift')
-      const spd    = sprint ? SPRINT_SPD : WALK_SPD
-      let dx = 0, dz = 0
+      const keys = keysRef.current
+      const isSprinting = keys.has('shift') || s.speedMode === 'sprint'
+      const curSpd = isSprinting ? SPRINT_SPD : (s.speedMode === 'jog' ? JOG_SPD : WALK_SPD)
 
-      if (keys.has('w') || keys.has('arrowup'))    dz -= 1
-      if (keys.has('s') || keys.has('arrowdown'))  dz += 1
-      if (keys.has('a') || keys.has('arrowleft'))  dx -= 1
+      let dx = 0, dz = 0
+      if (keys.has('w') || keys.has('arrowup')) dz -= 1
+      if (keys.has('s') || keys.has('arrowdown')) dz += 1
+      if (keys.has('a') || keys.has('arrowleft')) dx -= 1
       if (keys.has('d') || keys.has('arrowright')) dx += 1
 
+      // Vertical Look Control (Look up towards sky / down towards roads)
+      if (keys.has('q')) s.pitch = Math.min(85, s.pitch + 1.2)
+      if (keys.has('e')) s.pitch = Math.max(0, s.pitch - 1.2)
+
+      // Smooth Zoom Lerp
+      const currentZoom = map.getZoom()
+      if (Math.abs(currentZoom - s.targetZoom) > 0.001) {
+        const newZoom = currentZoom + (s.targetZoom - currentZoom) * 0.1
+        map.setZoom(newZoom)
+        setZoom(newZoom)
+      }
+
       let action = 'idle'
-      if (dx !== 0 || dz !== 0) {
-        const len  = Math.sqrt(dx * dx + dz * dz)
+      if (dx !== 0 || dz !== 0 || joy.active) {
+        if (joy.active) { dx = joy.x; dz = joy.y }
+        const len = Math.sqrt(dx * dx + dz * dz) || 1
         dx /= len; dz /= len
         const bRad = (s.bearing * Math.PI) / 180
-        // Move character position
-        s.lng = ((s.lng + (Math.sin(bRad) * (-dz) + Math.cos(bRad) * dx) * spd * dt + 180) % 360) - 180
-        s.lat = Math.max(-85, Math.min(85, s.lat + (Math.cos(bRad) * (-dz) - Math.sin(bRad) * dx) * spd * dt))
-        action = sprint ? 'running' : 'walking'
+        const moveDist = isGpsSynced ? 0 : curSpd * dt
 
-        // THIRD-PERSON: center map slightly ahead of character
-        const ahead = projectAhead(s.lat, s.lng, s.bearing, s.camOffsetM * 0.8)
-        map.setCenter([ahead.lng, ahead.lat])
-        map.setBearing(s.bearing)
+        if (!isGpsSynced) {
+          s.lng = ((s.lng + (Math.sin(bRad) * (-dz) + Math.cos(bRad) * dx) * moveDist + 180) % 360) - 180
+          s.lat = Math.max(-85, Math.min(85, s.lat + (Math.cos(bRad) * (-dz) - Math.sin(bRad) * dx) * moveDist))
+        }
+        action = isSprinting ? 'running' : 'walking'
+
+        // Mode-aware Camera Update
+        let lookAheadDist = s.camOffsetM * 0.8
+        let targetPitch = s.pitch
+
+        if (s.cameraMode === 'orbital') {
+          lookAheadDist = 0; targetPitch = 85
+        } else if (s.cameraMode === 'first-person') {
+          lookAheadDist = 0; targetPitch = s.pitch // Full vertical freedom
+        } else if (s.cameraMode === 'cinematic-back') {
+          lookAheadDist = 45; targetPitch = Math.max(30, s.pitch) // Preserve manual tilt
+        }
+
+        const camPos = projectAhead(s.lat, s.lng, s.bearing, lookAheadDist)
+
+        map.jumpTo({
+          center: [camPos.lng, camPos.lat],
+          bearing: s.bearing,
+          pitch: targetPitch,
+          essential: true
+        })
 
         emitMove(s.lat, s.lng, s.bearing, action)
       }
@@ -364,12 +598,27 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
       document.removeEventListener('pointerlockchange', onPLChange)
       document.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('keyup',   onKeyUp)
+      document.removeEventListener('keyup', onKeyUp)
       canvas.removeEventListener('wheel', onWheel)
+      canvas.removeEventListener('touchstart', onTouchStart)
+      canvas.removeEventListener('touchmove', onTouchMove)
+      canvas.removeEventListener('touchend', onTouchEnd)
       clearTimeout(geocodeRef.current)
       map.remove()
     }
-  }, [startLat, startLng])
+  }, [startLat, startLng, isGpsSynced, joy.active])
+
+  // ── GPS Sync Loop ─────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!isGpsSynced) return
+    const watchId = navigator.geolocation.watchPosition((pos) => {
+      const { latitude, longitude } = pos.coords
+      stateRef.current.lat = latitude
+      stateRef.current.lng = longitude
+      mapRef.current?.setCenter([longitude, latitude])
+    }, console.error, { enableHighAccuracy: true })
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [isGpsSynced])
 
   // ── Sync other players ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -394,33 +643,33 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
     const isFuture = timeYear > NOW_YEAR
     const t = Math.min(1, Math.max(0, (timeYear - NOW_YEAR) / 76))
 
-    const set = (id, prop, val) => { try { map.setPaintProperty(id, prop, val) } catch {} }
+    const set = (id, prop, val) => { try { map.setPaintProperty(id, prop, val) } catch { } }
 
     if (isFuture) {
-      // Building body → dark purple-blue shift
-      const bodyColor = t < 0.4
-        ? '#0d0f22'
-        : t < 0.7 ? '#0b0a1e' : '#100818'
+      // Crystal building body → deep cyan-to-purple shift
       set('ht-building-body', 'fill-extrusion-color', [
         'interpolate', ['linear'], H,
-        0, bodyColor,
-        50, t < 0.5 ? '#0a0a1c' : '#0f0520',
-        150, t < 0.7 ? '#080616' : '#0c0218',
+        0, '#d41695ff',
+        5, '#d41695ff',
+        10, '#d41695ff',
+        20, '#d41695ff',
+        25, '#3cd5d092',
+        30, '#392fc992',
+        40, '#3cd5d092',
+        50, '#1cab5392',
+        60, '#1cab5392',
+        75, '#af26e0ff',
+        150, '#af26e0ff',
       ])
-      // Windows → cyan/purple neon
-      const winColor = t < 0.4 ? '#00ffcc' : t < 0.7 ? '#aa44ff' : '#ff44aa'
-      set('ht-building-windows', 'fill-extrusion-color', [
-        'interpolate', ['linear'], H,
-        0, winColor,
-        60, t < 0.5 ? '#00ccff' : '#cc44ff',
-        150, '#ffffff',
-      ])
-      set('ht-building-windows', 'fill-extrusion-opacity', [
+      set('ht-building-body', 'fill-extrusion-opacity', [
         'interpolate', ['linear'], ['zoom'],
-        15, 0.12 + t * 0.18,
-        17, 0.22 + t * 0.22,
-        19, 0.30 + t * 0.25,
+        15, 0.45,
+        18, 0.75
       ])
+      // Windows → crystal highlight
+      const winColor = t < 0.5 ? '#00f2ff' : '#cc00ff'
+      set('ht-building-windows', 'fill-extrusion-color', winColor)
+      set('ht-building-windows', 'fill-extrusion-opacity', 0.45)
       // Roof glow → more vivid
       const roofColor = t < 0.5 ? '#00ffcc' : t < 0.75 ? '#cc44ff' : '#ff44aa'
       set('ht-building-roof', 'fill-extrusion-color', [
@@ -436,9 +685,9 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
       set('ht-road-glow', 'line-color', [
         'match', ['get', 'class'],
         'motorway', t < 0.5 ? '#00ffaa' : '#ff00cc',
-        'trunk',    t < 0.5 ? '#00ffaa' : '#ff00cc',
-        'primary',  '#00ccff',
-        'secondary','#aa44ff',
+        'trunk', t < 0.5 ? '#00ffaa' : '#ff00cc',
+        'primary', '#00ccff',
+        'secondary', '#aa44ff',
         '#6600ff',
       ])
       set('ht-road-glow', 'line-opacity', 0.35 + t * 0.2)
@@ -494,13 +743,26 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
       <FutureFX year={timeYear} />
 
       {/* Game HUD */}
+      <div className="street-bloom-overlay" />
+
       <GameHUD
         bearing={bearing}
         speed={speed}
         address={address}
         zoom={zoom}
         onZoomChange={handleZoomChange}
+        coords={coords}
+        isGpsSynced={isGpsSynced}
+        onGpsToggle={() => setGpsSynced(!isGpsSynced)}
       />
+
+      {isMobile && joy.active && (
+        <div className="mobile-joystick">
+          <div className="joy-base">
+            <div className="joy-stick" style={{ transform: `translate(${joy.x * 40}px, ${joy.y * 40}px)` }} />
+          </div>
+        </div>
+      )}
 
       <div className="street-attr">
         © <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> &nbsp;|&nbsp;
@@ -527,14 +789,6 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
 
       {/* Exit */}
       <button className="street-exit-btn" onClick={onExit}>🌍 Globe View</button>
-
-      {/* Crosshair */}
-      {locked && (
-        <div className="street-crosshair">
-          <div className="ch-h" /><div className="ch-v" />
-          <div className="ch-dot" />
-        </div>
-      )}
     </div>
   )
 }

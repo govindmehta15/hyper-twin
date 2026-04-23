@@ -7,8 +7,8 @@
 .street-map {
   width: 100%;
   height: 100%;
-  /* Slight color-grade: boost contrast + blue-shift for night look */
-  filter: contrast(1.08) saturate(1.15) brightness(0.96);
+  /* High-fidelity color grade: Deep contrast + high-saturation bloom */
+  filter: contrast(1.12) saturate(1.25) brightness(0.9) drop-shadow(0 0 8px rgba(0, 150, 255, 0.15));
 }
 
 /* ── Atmospheric vignette + ambient color overlay ── */
@@ -25,20 +25,39 @@
     linear-gradient(180deg, rgba(0,10,30,0.12) 0%, transparent 40%, rgba(0,5,20,0.18) 100%);
 }
 
-/* ── Scanline texture for cyberpunk feel ── */
+/* ── Global "Holographic Grit" Scanline ── */
 .street-world::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 101;
   pointer-events: none;
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 20, 60, 0.04) 2px,
-    rgba(0, 20, 60, 0.04) 4px
-  );
+  background-image: 
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 255, 230, 0.02) 2px,
+      rgba(0, 255, 230, 0.02) 4px
+    ),
+    radial-gradient(circle at center, transparent 0%, rgba(0, 0, 0, 0.1) 100%);
+  opacity: 0.8;
+}
+
+/* ── Screen-space Bloom Overlay ── */
+.street-bloom-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 105;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(99, 179, 237, 0.05) 0%, transparent 70%);
+  mix-blend-mode: color-dodge;
+  animation: bloomPulse 12s ease-in-out infinite;
+}
+
+@keyframes bloomPulse {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50%       { opacity: 0.7; transform: scale(1.1); }
 }
 
 /* ── Ambient city horizon bloom ── */
@@ -276,20 +295,21 @@
 }
 
 .street-nametag {
-  background: rgba(255,255,255,0.92);
-  border: 1px solid rgba(0,0,0,0.12);
-  border-left: 3px solid;
-  border-radius: 5px;
-  padding: 3px 9px;
-  font-size: 12px;
-  font-weight: 700;
+  background: rgba(6, 13, 21, 0.9);
+  border: 1px solid rgba(99, 179, 237, 0.4);
+  border-left: 4px solid;
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 800;
   white-space: nowrap;
-  font-family: system-ui, sans-serif;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  font-family: 'JetBrains Mono', system-ui, sans-serif;
+  box-shadow: 0 0 15px rgba(99, 179, 237, 0.25), 0 4px 10px rgba(0, 0, 0, 0.4);
   display: flex;
   align-items: center;
-  gap: 5px;
-  color: #1a202c;
+  gap: 6px;
+  color: #e2e8f0;
+  letter-spacing: 0.5px;
 }
 
 .street-level {
@@ -298,4 +318,45 @@
   border-radius: 3px;
   padding: 0 4px;
   background: rgba(0,0,0,0.07);
+}
+
+/* ── Mobile Joystick ── */
+.mobile-joystick {
+  position: absolute;
+  bottom: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 400;
+  pointer-events: none;
+}
+
+.joy-base {
+  width: 120px;
+  height: 120px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid rgba(0, 200, 255, 0.2);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+
+.joy-stick {
+  width: 40px;
+  height: 40px;
+  background: radial-gradient(circle at 30% 30%, #63b3ed, #2b6cb0);
+  border-radius: 50%;
+  box-shadow: 0 0 20px rgba(99, 179, 237, 0.6);
+  transition: transform 0.1s ease-out;
+}
+
+/* ── Crystal Building Glow ── */
+@keyframes crystalPulse {
+  0%, 100% { filter: brightness(1) saturate(1); }
+  50%       { filter: brightness(1.3) saturate(1.4); }
+}
+
+#ht-building-body {
+  animation: crystalPulse 5s ease-in-out infinite;
 }
