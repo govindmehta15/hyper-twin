@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install *)",
+      "Bash(npm run *)",
+      "Bash(node server/index.js)",
+      "Bash(npx vite *)",
+      "Bash(grep -o \"render\\(t,e\\){[^}]*}\" e:/hyper-twin/node_modules/maplibre-gl/dist/maplibre-gl.js)",
+      "Bash(grep -o \"\\\\.render\\(.\\\\{1,60\\\\}modelViewProjection\\\\|customLayer.*render\\\\|render.*customLayer\" e:/hyper-twin/node_modules/maplibre-gl/dist/maplibre-gl.js)",
+      "Bash(grep -o \"\\\\.render\\(.\\\\{0,120\\\\}\" e:/hyper-twin/node_modules/maplibre-gl/dist/maplibre-gl.js)"
+    ]
+  }
+}

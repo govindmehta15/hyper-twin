@@ -1,0 +1,301 @@
+.street-world {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+}
+
+.street-map {
+  width: 100%;
+  height: 100%;
+  /* Slight color-grade: boost contrast + blue-shift for night look */
+  filter: contrast(1.08) saturate(1.15) brightness(0.96);
+}
+
+/* ── Atmospheric vignette + ambient color overlay ── */
+.street-world::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background:
+    /* corner vignette */
+    radial-gradient(ellipse at center, transparent 55%, rgba(0,5,15,0.55) 100%),
+    /* subtle blue ambient tint */
+    linear-gradient(180deg, rgba(0,10,30,0.12) 0%, transparent 40%, rgba(0,5,20,0.18) 100%);
+}
+
+/* ── Scanline texture for cyberpunk feel ── */
+.street-world::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 101;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 20, 60, 0.04) 2px,
+    rgba(0, 20, 60, 0.04) 4px
+  );
+}
+
+/* ── Ambient city horizon bloom ── */
+.street-ambient-glow {
+  position: absolute;
+  bottom: 0;
+  left: 0; right: 0;
+  height: 35%;
+  z-index: 102;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(0, 40, 120, 0.22) 0%,
+    rgba(0, 80, 200, 0.08) 40%,
+    transparent 100%
+  );
+  animation: ambientBreath 8s ease-in-out infinite;
+}
+
+@keyframes ambientBreath {
+  0%, 100% { opacity: 0.8; }
+  50%       { opacity: 1.15; }
+}
+
+/* ── Ground fog ── */
+.street-ground-fog {
+  position: absolute;
+  bottom: 0;
+  left: 0; right: 0;
+  height: 12%;
+  z-index: 103;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(5, 15, 40, 0.35) 0%,
+    transparent 100%
+  );
+}
+
+/* ── MapLibre controls ─────────────────────────────────────────────────────── */
+.maplibregl-canvas-container,
+.maplibregl-canvas { cursor: default !important; }
+
+.maplibregl-ctrl-attrib {
+  background: rgba(255,255,255,0.75) !important;
+  color: #333 !important;
+  font-size: 10px !important;
+  display: none !important;   /* we show our own */
+}
+
+.maplibregl-ctrl-group {
+  background: rgba(255,255,255,0.92) !important;
+  border: 1px solid rgba(0,0,0,0.15) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2) !important;
+  display: none !important;   /* use HUD zoom buttons instead */
+}
+
+/* ── Attribution bar ── */
+.street-attr {
+  position: absolute;
+  bottom: 5px;
+  right: 10px;
+  font-size: 10px;
+  color: rgba(0,0,0,0.55);
+  background: rgba(255,255,255,0.6);
+  padding: 2px 7px;
+  border-radius: 3px;
+  z-index: 10;
+  pointer-events: all;
+}
+
+.street-attr a { color: #0066cc; text-decoration: none; }
+.street-attr a:hover { text-decoration: underline; }
+
+/* ── Click-to-lock overlay ── */
+.street-lock-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  backdrop-filter: blur(3px);
+  cursor: pointer;
+}
+
+.street-lock-card {
+  background: rgba(15, 20, 30, 0.96);
+  border: 1px solid rgba(99, 179, 237, 0.4);
+  border-radius: 16px;
+  padding: 36px 44px;
+  text-align: center;
+  box-shadow: 0 0 60px rgba(0,0,0,0.5), 0 0 40px rgba(99,179,237,0.1);
+  animation: lockIn 0.35s cubic-bezier(0.34,1.56,0.64,1);
+}
+
+@keyframes lockIn {
+  from { opacity: 0; transform: scale(0.88); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.street-lock-icon  { font-size: 48px; margin-bottom: 12px; }
+.street-lock-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  color: #63b3ed;
+  margin-bottom: 8px;
+}
+.street-lock-sub   { font-size: 13px; color: #64748b; margin-bottom: 22px; }
+
+.street-lock-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  font-size: 12px;
+  color: #64748b;
+  text-align: left;
+}
+
+.street-lock-controls kbd {
+  background: rgba(99,179,237,0.12);
+  border: 1px solid rgba(99,179,237,0.3);
+  border-radius: 4px;
+  padding: 2px 8px;
+  color: #63b3ed;
+  font-size: 11px;
+  font-family: monospace;
+  margin-right: 6px;
+}
+
+/* ── Exit button ── */
+.street-exit-btn {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 200;
+  background: rgba(5, 12, 25, 0.88);
+  border: 1px solid rgba(0, 170, 255, 0.35);
+  border-radius: 8px;
+  color: #63b3ed;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(0,120,255,0.2), 0 2px 8px rgba(0,0,0,0.5);
+  transition: all 0.15s;
+  font-family: inherit;
+  backdrop-filter: blur(8px);
+}
+
+.street-exit-btn:hover {
+  background: rgba(0, 80, 180, 0.3);
+  border-color: rgba(0, 200, 255, 0.7);
+  color: #00ccff;
+  box-shadow: 0 0 28px rgba(0,180,255,0.35);
+}
+
+/* ── Crosshair ── */
+.street-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 300;
+  pointer-events: none;
+}
+
+.ch-h, .ch-v {
+  position: absolute;
+  background: rgba(0, 220, 255, 0.85);
+  border-radius: 1px;
+  box-shadow: 0 0 6px rgba(0,200,255,0.6);
+}
+.ch-h {
+  width: 22px; height: 2px;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+}
+.ch-v {
+  width: 2px; height: 22px;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+}
+.ch-dot {
+  position: absolute;
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: rgba(0, 230, 255, 1);
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px rgba(0,210,255,0.9);
+}
+
+/* ── Player nametags (HTML markers) ── */
+.street-player-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  transform: translateY(-12px);
+}
+
+.street-speech-bubble {
+  background: rgba(255,255,255,0.96);
+  border: 1px solid rgba(0,0,0,0.15);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #1a202c;
+  max-width: 180px;
+  text-align: center;
+  word-break: break-word;
+  margin-bottom: 6px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.2);
+  animation: bubbleIn 0.2s ease;
+  position: relative;
+  font-family: system-ui, sans-serif;
+}
+
+@keyframes bubbleIn {
+  from { opacity: 0; transform: scale(0.85) translateY(4px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.street-speech-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: rgba(255,255,255,0.96);
+}
+
+.street-nametag {
+  background: rgba(255,255,255,0.92);
+  border: 1px solid rgba(0,0,0,0.12);
+  border-left: 3px solid;
+  border-radius: 5px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-family: system-ui, sans-serif;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #1a202c;
+}
+
+.street-level {
+  font-size: 9px;
+  font-weight: 800;
+  border-radius: 3px;
+  padding: 0 4px;
+  background: rgba(0,0,0,0.07);
+}

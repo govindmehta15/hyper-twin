@@ -1,0 +1,110 @@
+.live-stats {
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stats-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: #63b3ed;
+  padding: 0 4px;
+}
+
+.stats-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #68d391;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%,100% { opacity:1; transform:scale(1); }
+  50%      { opacity:0.4; transform:scale(1.6); }
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.stat-card {
+  background: rgba(6,13,21,0.7);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-left: 2px solid var(--accent);
+  border-radius: 7px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat-icon  { font-size: 16px; line-height: 1; }
+.stat-value { font-size: 15px; font-weight: 800; font-family: monospace; letter-spacing: -0.5px; }
+.stat-suffix { font-size: 10px; margin-left: 2px; opacity: 0.7; }
+.stat-label { font-size: 9px; color: #475569; letter-spacing: 0.5px; }
+
+.iss-bar {
+  background: rgba(246,173,85,0.08);
+  border: 1px solid rgba(246,173,85,0.25);
+  border-radius: 6px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+}
+
+.iss-icon { font-size: 14px; }
+.iss-info { color: #94a3b8; flex: 1; font-family: monospace; }
+.iss-live {
+  font-size: 9px;
+  font-weight: 800;
+  color: #f6ad55;
+  letter-spacing: 2px;
+  background: rgba(246,173,85,0.15);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.weather-bar {
+  background: rgba(99,179,237,0.06);
+  border: 1px solid rgba(99,179,237,0.2);
+  border-radius: 6px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.stats-section { display: flex; flex-direction: column; gap: 4px; }
+
+.stats-section-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #475569;
+  padding: 2px 0;
+}
+
+.quake-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  background: rgba(255,255,255,0.02);
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.quake-mag   { font-weight: 800; font-family: monospace; min-width: 32px; }
+.quake-place { flex: 1; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quake-depth { font-size: 9px; color: #475569; font-family: monospace; }
