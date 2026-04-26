@@ -2,15 +2,26 @@ import { useEffect, useRef } from 'react'
 import { io } from 'socket.io-client'
 import { useWorldStore } from '../store/worldStore'
 
-// Probe ports 3001-3005 to find whichever the server grabbed
+// Probe ports 3001-3005 on the given host
 async function findServer() {
-  for (const port of [3001, 3002, 3003, 3004, 3005]) {
-    try {
-      const r = await fetch(`http://localhost:${port}/health`, { signal: AbortSignal.timeout(600) })
-      if (r.ok) return `http://localhost:${port}`
-    } catch {}
+  // Allow explicit override via .env VITE_SERVER_URL
+  if (import.meta.env.VITE_SERVER_URL) return import.meta.env.VITE_SERVER_URL
+
+  // If the page was opened from another device, use that host (not localhost)
+  const host = window.location.hostname
+  const hosts = host === 'localhost' || host === '127.0.0.1'
+    ? ['localhost']
+    : [host, 'localhost']   // try actual host first, fallback to localhost
+
+  for (const h of hosts) {
+    for (const port of [3001, 3002, 3003, 3004, 3005]) {
+      try {
+        const r = await fetch(`http://${h}:${port}/health`, { signal: AbortSignal.timeout(800) })
+        if (r.ok) return `http://${h}:${port}`
+      } catch {}
+    }
   }
-  return 'http://localhost:3001'
+  return `http://${host}:3001`
 }
 export const serverPromise = findServer()
 

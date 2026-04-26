@@ -350,7 +350,7 @@ setInterval(fetchNaturalEvents, 300_000)  // 5 min
 
 // ─── Server listen ────────────────────────────────────────────────────────────
 function tryListen(port) {
-  server.listen(port, () => console.log(`🌍 HyperTwin server on port ${port}`))
+  server.listen(port, '0.0.0.0', () => console.log(`🌍 HyperTwin server on port ${port} (all interfaces)`))
   server.once('error', err => {
     if (err.code === 'EADDRINUSE') { console.log(`Port ${port} busy, trying ${port+1}`); server.close(); tryListen(port+1) }
     else throw err
