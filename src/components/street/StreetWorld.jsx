@@ -6,7 +6,7 @@ import { useWorldStore } from '../../store/worldStore'
 import { sendMove } from '../../hooks/useMultiplayer'
 import GameHUD from './GameHUD'
 import FutureFX from './FutureFX'
-import { BILLBOARD_DATA } from '../../data/billboards'
+import { getAllBillboards } from '../../data/billboards'
 import './StreetWorld.css'
 
 const NOW_YEAR = new Date().getFullYear()
@@ -392,19 +392,15 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
 
       layer.spawnNPCsAround(startLat, startLng)
 
-      // Inject persistent world objects at real coordinates
-      layer.addWorldObject('ht-center-tower', startLat + 0.001, startLng + 0.0005, 'tower', 'Cyber Core')
-
-      // Load billboards from database
-      BILLBOARD_DATA.forEach(ad => {
-        const latOffset = (Math.random() - 0.5) * 0.002
-        const lngOffset = (Math.random() - 0.5) * 0.002
-        // Use database coords or relative to player for demo
-        const finalLat = startLat + latOffset
-        const finalLng = startLng + lngOffset
-        const val = ad.type === 'image' ? ad.imageUrl : (ad.content || ad.title)
-        layer.addWorldObject(ad.id, finalLat, finalLng, ad.type, val)
+      // Spawn tower at player start
+      layer.addWorldObject('ht-spawn-tower', startLat + 0.001, startLng + 0.0005, 'tower', {
+        headline: 'HYPERTWIN NODE', subline: 'SPAWN POINT · SYNC ACTIVE',
+        color: '#7c3aed', accent: '#00e5ff', brand: 'HYPERTWIN', tech: true,
       })
+
+      // Proximity billboard system — full pool registered, initial load triggered
+      layer.setBillboardPool(getAllBillboards())
+      layer.updateBillboardProximity(startLat, startLng)
 
       reverseGeocode(startLat, startLng)
     })
@@ -590,6 +586,7 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
 
       // Update Three.js character layer
       layerRef.current?.updateSelf(s.lat, s.lng, s.bearing, action, self?.color)
+      layerRef.current?.updateBillboardProximity(s.lat, s.lng)
     }
     tick()
 

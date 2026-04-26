@@ -95,12 +95,61 @@ export class StreetCharacterLayer {
     this.camBearing = 0
     this.selfAction = 'idle'
 
-    this.playerMeshes = new Map()
-    this.worldObjects = new Map()
-    this.textureCache = new Map()
-    this.npcs         = []
-    this.npcGroup     = null
-    this.npcCount     = 40
+    this.playerMeshes  = new Map()
+    this.worldObjects  = new Map()   // id → { mesh, lat, lng, type, t }
+    this.billboardPool = []          // full master list set by setBillboardPool()
+    this.textureCache  = new Map()
+    this.npcs          = []
+    this.npcGroup      = null
+    this.npcCount      = 40
+
+    // Proximity culling config
+    this.BB_LOAD_RADIUS   = 500   // metres — load when within this distance
+    this.BB_UNLOAD_RADIUS = 700   // metres — unload when beyond this
+    this._bbUpdateThrottle = 0
+  }
+
+  // ── Billboard proximity system ──────────────────────────────────────────────
+
+  // Pass the full AllBillboards array once at startup
+  setBillboardPool(billboards) {
+    this.billboardPool = billboards
+  }
+
+  // Haversine distance in metres
+  _distM(lat1, lng1, lat2, lng2) {
+    const R = 6371000
+    const dLat = (lat2 - lat1) * Math.PI / 180
+    const dLng = (lng2 - lng1) * Math.PI / 180
+    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLng/2)**2
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
+  }
+
+  // Call this from the walk tick (throttled internally to every 2s)
+  updateBillboardProximity(playerLat, playerLng) {
+    const now = Date.now()
+    if (now - this._bbUpdateThrottle < 2000) return
+    this._bbUpdateThrottle = now
+    if (!this._ready || !this.billboardPool.length) return
+
+    // Unload distant
+    for (const [id, obj] of this.worldObjects) {
+      if (!obj._isBillboard) continue
+      const d = this._distM(playerLat, playerLng, obj.lat, obj.lng)
+      if (d > this.BB_UNLOAD_RADIUS) {
+        this.scene.remove(obj.mesh)
+        this.worldObjects.delete(id)
+      }
+    }
+
+    // Load nearby
+    for (const bb of this.billboardPool) {
+      if (this.worldObjects.has(bb.id)) continue
+      const d = this._distM(playerLat, playerLng, bb.lat, bb.lng)
+      if (d <= this.BB_LOAD_RADIUS) {
+        this.addWorldObject(bb.id, bb.lat, bb.lng, bb.type, bb, true)
+      }
+    }
   }
 
   onAdd(map, gl) {
@@ -214,33 +263,311 @@ export class StreetCharacterLayer {
     this.selfAction = action
   }
 
-  addWorldObject(id, lat, lng, type, text) {
+  addWorldObject(id, lat, lng, type, data = {}, isBillboard = false) {
     if (this.worldObjects.has(id)) return
-    let mesh
-    if (type === 'tower') {
-      const geo = new THREE.BoxGeometry(4, 80, 4)
-      const mat = new THREE.MeshStandardMaterial({ color: 0x112244, emissive: 0x00ccff, emissiveIntensity: 0.5 })
-      mesh = new THREE.Mesh(geo, mat)
-      // Add glowing rings
-      for(let i=0; i<3; i++){
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.1, 8, 32), mat)
-        ring.position.y = 10 + i * 15
-        ring.rotation.x = Math.PI/2
-        mesh.add(ring)
+
+    const group = new THREE.Group()
+    const hexColor = (str) => parseInt(str.replace('#',''), 16)
+
+    // ── Shared canvas billboard maker ────────────────────────────────────────
+    const makeBillboardSprite = (bb, w = 512, h = 256) => {
+      const c = document.createElement('canvas')
+      c.width = w; c.height = h
+      const ctx = c.getContext('2d')
+      const col = bb.color || '#00e5ff'
+      const acc = bb.accent || '#ffffff'
+
+      // Background
+      ctx.fillStyle = 'rgba(2,6,18,0.94)'
+      ctx.beginPath()
+      ctx.roundRect(4, 4, w-8, h-8, 18)
+      ctx.fill()
+
+      // Border glow
+      ctx.strokeStyle = col
+      ctx.lineWidth = 3
+      ctx.shadowColor = col
+      ctx.shadowBlur = 18
+      ctx.beginPath()
+      ctx.roundRect(4, 4, w-8, h-8, 18)
+      ctx.stroke()
+      ctx.shadowBlur = 0
+
+      // Brand strip at top
+      ctx.fillStyle = col + '33'
+      ctx.fillRect(8, 8, w-16, 36)
+      ctx.fillStyle = col
+      ctx.font = 'bold 18px monospace'
+      ctx.textAlign = 'left'
+      ctx.fillText((bb.brand || '').toUpperCase(), 20, 32)
+
+      // Type badge
+      ctx.fillStyle = acc
+      ctx.font = 'bold 14px monospace'
+      ctx.textAlign = 'right'
+      ctx.fillText(type.toUpperCase(), w-20, 32)
+
+      // Headline
+      ctx.fillStyle = '#ffffff'
+      ctx.font = `bold ${h > 200 ? 32 : 24}px system-ui`
+      ctx.textAlign = 'center'
+      ctx.shadowColor = col
+      ctx.shadowBlur = 12
+      ctx.fillText(bb.headline || '', w/2, h * 0.54)
+      ctx.shadowBlur = 0
+
+      // Subline
+      ctx.fillStyle = col
+      ctx.font = `${h > 200 ? 16 : 13}px monospace`
+      ctx.shadowColor = col
+      ctx.shadowBlur = 6
+      ctx.fillText(bb.subline || '', w/2, h * 0.76)
+      ctx.shadowBlur = 0
+
+      // Bottom accent line
+      ctx.fillStyle = col
+      ctx.fillRect(8, h-14, w-16, 2)
+
+      // Tech dots decoration
+      if (bb.tech) {
+        for (let i = 0; i < 6; i++) {
+          ctx.beginPath()
+          ctx.arc(20 + i*14, h-8, 3, 0, Math.PI*2)
+          ctx.fillStyle = i < 4 ? col : acc + '44'
+          ctx.fill()
+        }
       }
-    } else if (type === 'image') {
-      // Use texture from cache or load new
-      const tex = this.textureCache.get(text) || new THREE.TextureLoader().load(text)
-      this.textureCache.set(text, tex)
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending })
-      mesh = new THREE.Sprite(mat)
-      mesh.scale.set(12, 18, 1)
-    } else {
-      mesh = makeSpeechSprite(text || 'NULL DATA', '#ff44aa')
-      mesh.scale.set(10, 2.5, 1)
+
+      return new THREE.CanvasTexture(c)
     }
-    this.scene.add(mesh)
-    this.worldObjects.set(id, { mesh, lat, lng, type, t: Math.random()*10 })
+
+    // ── HOLOGRAM type — floating glowing panel with pole ─────────────────────
+    if (type === 'hologram') {
+      const col = hexColor(data.color || '#00e5ff')
+      const acc = hexColor(data.accent || '#ffffff')
+
+      // Pole
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.25, 12, 8),
+        new THREE.MeshStandardMaterial({ color: 0x1a1a2e, emissive: col, emissiveIntensity: 0.3, metalness: 0.9 })
+      )
+      pole.position.y = 6
+      group.add(pole)
+
+      // Arm
+      const arm = new THREE.Mesh(
+        new THREE.BoxGeometry(6, 0.3, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0x0d0d1a, emissive: col, emissiveIntensity: 0.4 })
+      )
+      arm.position.set(3, 12.2, 0)
+      group.add(arm)
+
+      // Billboard panel sprite
+      const tex = makeBillboardSprite(data, 512, 256)
+      const panel = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+      )
+      panel.position.set(3, 15, 0)
+      panel.scale.set(14, 7, 1)
+      group.add(panel)
+
+      // Glow underlight
+      const light = new THREE.PointLight(col, 1.5, 25)
+      light.position.set(3, 12, 0)
+      group.add(light)
+
+      // Base platform
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.2, 1.5, 0.4, 12),
+        new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6 })
+      )
+      base.position.y = 0.2
+      group.add(base)
+    }
+
+    // ── AD type — double-pole billboard ──────────────────────────────────────
+    else if (type === 'ad') {
+      const col = hexColor(data.color || '#0033ff')
+      for (const xOff of [-4, 4]) {
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.2, 0.3, 14, 8),
+          new THREE.MeshStandardMaterial({ color: 0x222244, metalness: 0.95, roughness: 0.1 })
+        )
+        pole.position.set(xOff, 7, 0)
+        group.add(pole)
+      }
+      // Cross beam
+      const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 0.5, 0.4),
+        new THREE.MeshStandardMaterial({ color: 0x111133, emissive: col, emissiveIntensity: 0.4 })
+      )
+      beam.position.set(0, 14.2, 0)
+      group.add(beam)
+
+      // Panel
+      const tex = makeBillboardSprite(data, 512, 256)
+      const panel = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+      )
+      panel.position.set(0, 17, 0)
+      panel.scale.set(16, 8, 1)
+      group.add(panel)
+
+      // Spotlight
+      const light = new THREE.PointLight(col, 1.2, 30)
+      light.position.set(0, 19, 2)
+      group.add(light)
+    }
+
+    // ── TECHNICAL type — data terminal with status readout ───────────────────
+    else if (type === 'technical') {
+      const col = hexColor(data.color || '#39ff14')
+      // Terminal box
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(5, 7, 0.8),
+        new THREE.MeshStandardMaterial({ color: 0x050a10, emissive: col, emissiveIntensity: 0.15, metalness: 0.8 })
+      )
+      box.position.y = 5
+      group.add(box)
+
+      // Screen
+      const tex = makeBillboardSprite(data, 512, 320)
+      const screen = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+      )
+      screen.position.set(0, 5.1, 0.5)
+      screen.scale.set(4.8, 6.8, 1)
+      group.add(screen)
+
+      // Pole
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.22, 2, 6),
+        new THREE.MeshStandardMaterial({ color: 0x1a2a1a, emissive: col, emissiveIntensity: 0.4 })
+      )
+      pole.position.y = 1
+      group.add(pole)
+
+      // Glow light
+      const light = new THREE.PointLight(col, 1.0, 12)
+      light.position.set(0, 5, 1)
+      group.add(light)
+
+      // Spinning ring on top
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.2, 0.08, 8, 32),
+        new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.0 })
+      )
+      ring.position.y = 8.8
+      group.add(ring)
+    }
+
+    // ── TOWER type — tall cyber spire ────────────────────────────────────────
+    else if (type === 'tower') {
+      const col = hexColor(data.color || '#7c3aed')
+      const acc = hexColor(data.accent || '#00e5ff')
+
+      // Main shaft
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.6, 1.2, 40, 8),
+        new THREE.MeshStandardMaterial({ color: 0x0a0014, emissive: col, emissiveIntensity: 0.25, metalness: 0.9 })
+      )
+      shaft.position.y = 20
+      group.add(shaft)
+
+      // Glowing rings up the shaft
+      for (let i = 0; i < 5; i++) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(1.4 - i*0.12, 0.08, 8, 32),
+          new THREE.MeshStandardMaterial({ color: i % 2 ? col : acc, emissive: i % 2 ? col : acc, emissiveIntensity: 1.2 })
+        )
+        ring.position.y = 8 + i * 7
+        ring.rotation.x = Math.PI / 2
+        group.add(ring)
+      }
+
+      // Apex sphere
+      const apex = new THREE.Mesh(
+        new THREE.SphereGeometry(1.2, 16, 16),
+        new THREE.MeshStandardMaterial({ color: acc, emissive: acc, emissiveIntensity: 2.0 })
+      )
+      apex.position.y = 41
+      group.add(apex)
+
+      // Beacon light
+      const beacon = new THREE.PointLight(acc, 3, 60)
+      beacon.position.y = 41
+      group.add(beacon)
+
+      // Base platform with label
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(3, 3.5, 1, 12),
+        new THREE.MeshStandardMaterial({ color: 0x0d0d1a, emissive: col, emissiveIntensity: 0.5 })
+      )
+      base.position.y = 0.5
+      group.add(base)
+
+      // Label panel
+      const tex = makeBillboardSprite(data, 512, 160)
+      const label = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+      )
+      label.position.set(0, 48, 0)
+      label.scale.set(18, 5.6, 1)
+      group.add(label)
+    }
+
+    // ── TICKER type — scrolling data marquee ─────────────────────────────────
+    else if (type === 'ticker') {
+      const col = hexColor(data.color || '#ffff00')
+
+      // Pole
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.22, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x1a1a00, metalness: 0.9 })
+      )
+      pole.position.y = 4
+      group.add(pole)
+
+      // Wide ticker board
+      const tex = makeBillboardSprite(data, 768, 192)
+      const panel = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+      )
+      panel.position.set(0, 10, 0)
+      panel.scale.set(20, 5, 1)
+      group.add(panel)
+
+      const light = new THREE.PointLight(col, 1.0, 20)
+      light.position.set(0, 10, 1)
+      group.add(light)
+    }
+
+    // ── WANTED type — neon shop sign style ───────────────────────────────────
+    else if (type === 'wanted') {
+      const col = hexColor(data.color || '#f44336')
+
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.2, 6, 8),
+        new THREE.MeshStandardMaterial({ color: 0x1a0000, emissive: col, emissiveIntensity: 0.3 })
+      )
+      pole.position.y = 3
+      group.add(pole)
+
+      const tex = makeBillboardSprite(data, 512, 288)
+      const sign = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+      )
+      sign.position.set(0, 8.5, 0)
+      sign.scale.set(13, 7.3, 1)
+      group.add(sign)
+
+      const light = new THREE.PointLight(col, 1.4, 18)
+      light.position.set(0, 8, 0.5)
+      group.add(light)
+    }
+
+    this.scene.add(group)
+    this.worldObjects.set(id, { mesh: group, lat, lng, type, t: Math.random()*10, _isBillboard: isBillboard })
   }
 
   spawnNPCsAround(lat, lng) {
@@ -367,11 +694,27 @@ export class StreetCharacterLayer {
 
       // World Objects
       for(const obj of this.worldObjects.values()) {
-        const pos = lngLatToThree(obj.lng, obj.lat, obj.type === 'tower' ? 40 : 25, origin)
+        const pos = lngLatToThree(obj.lng, obj.lat, 0, origin)
         obj.mesh.position.copy(pos)
-        if (obj.type === 'holo') {
-          obj.mesh.rotation.y = this.camBearing * Math.PI / 180
-          obj.mesh.position.y += Math.sin(this._t + obj.t) * 1.5
+        // Hologram panels gently bob
+        if (obj.type === 'hologram') {
+          obj.mesh.children.forEach(c => {
+            if (c.isSprite) c.position.y += Math.sin(this._t * 0.8 + obj.t) * 0.02
+          })
+        }
+        // Tower apex pulses
+        if (obj.type === 'tower') {
+          obj.mesh.children.forEach(c => {
+            if (c.isPointLight) c.intensity = 2.0 + Math.sin(this._t * 2 + obj.t) * 1.2
+          })
+        }
+        // Technical ring spins
+        if (obj.type === 'technical') {
+          obj.mesh.children.forEach(c => {
+            if (c.geometry && c.geometry.type === 'TorusGeometry') {
+              c.rotation.z += 0.015
+            }
+          })
         }
       }
 
