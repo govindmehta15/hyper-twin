@@ -227,6 +227,8 @@ function makeRoadNeon(src) {
   }
 }
 
+const SPEED_LEVEL_NAMES = ['crawl', 'walk', 'jog', 'run', 'sprint', 'turbo', 'hyper']
+
 // ─── helpers ─────────────────────────────────────────────────────────────────
 function throttle(fn, ms) {
   let last = 0
@@ -258,6 +260,7 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
     targetZoom: 18.8,
     cameraMode: 'third-person',
     speedMode: 'jog',
+    speedLevel: 2,     // index into SPEED_LEVELS (0=crawl … 6=hyper)
     camOffsetM: 12,   // how many metres the camera lags behind character
     action: 'idle',
     pointerLocked: false,
@@ -273,6 +276,7 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
   const [zoom, setZoom] = useState(18.8)
   const [cameraMode, setCameraMode] = useState('third-person')
   const [speedMode, setSpeedMode] = useState('jog')
+  const [speedLevel, setSpeedLevel] = useState(2)
   const [isGpsSynced, setGpsSynced] = useState(false)
   const [isMobile, setIsMobile] = useState('ontouchstart' in window)
   const [joy, setJoy] = useState({ x: 0, y: 0, active: false })
@@ -314,7 +318,7 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
       pitch: s.pitch,
       bearing: s.bearing,
       antialias: true,
-      maxZoom: 22,
+      maxZoom: 28,
       maxPitch: 85,
       maxTileCacheSize: 200,
       localIdeographFontFamily: "'Segoe UI', sans-serif"
@@ -438,25 +442,37 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
     const onWheel = (e) => {
       e.preventDefault()
       const d = e.deltaY * (e.deltaMode === 1 ? 40 : 1)
-      s.targetZoom = Math.max(10, Math.min(22, s.targetZoom - d * 0.002))
+      s.targetZoom = Math.max(10, Math.min(28, s.targetZoom - d * 0.002))
     }
     canvas.addEventListener('wheel', onWheel, { passive: false })
 
     // ── Keyboard ──────────────────────────────────────────────────────────────
     const onKeyDown = (e) => {
       const k = e.key.toLowerCase()
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'q', 'e', 'z'].includes(k)) {
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'q', 'e', 'z', 'g', 'h'].includes(k)) {
         keysRef.current.add(k); e.preventDefault()
       }
       if (k === 'c') {
-        const modes = ['third-person', 'first-person', 'orbital', 'cinematic-back']
+        const modes = ['third-person', 'first-person', 'orbital', 'cinematic-back', 'back-cam']
         s.cameraMode = modes[(modes.indexOf(s.cameraMode) + 1) % modes.length]
+        setCameraMode(s.cameraMode)
+      }
+      if (k === 'b') {
+        s.cameraMode = s.cameraMode === 'back-cam' ? 'third-person' : 'back-cam'
         setCameraMode(s.cameraMode)
       }
       if (k === 'v') {
         const speeds = ['walk', 'jog', 'sprint']
         s.speedMode = speeds[(speeds.indexOf(s.speedMode) + 1) % speeds.length]
         setSpeedMode(s.speedMode)
+      }
+      if (k === 'g') {
+        s.speedLevel = Math.max(0, (s.speedLevel ?? 2) - 1)
+        setSpeedLevel(s.speedLevel)
+      }
+      if (k === 'h') {
+        s.speedLevel = Math.min(6, (s.speedLevel ?? 2) + 1)
+        setSpeedLevel(s.speedLevel)
       }
       if (k === 'z') {
         s.targetZoom = 18.8
@@ -506,9 +522,7 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
     canvas.addEventListener('touchend', onTouchEnd)
 
     // ── Walk loop ─────────────────────────────────────────────────────────────
-    const WALK_SPD = 0.0000025   // Slow stroll
-    const JOG_SPD = 0.0000065   // Standard travel
-    const SPRINT_SPD = 0.0000165   // High speed
+    const SPEED_LEVELS = [0.0000012, 0.0000025, 0.0000065, 0.0000120, 0.0000165, 0.0000320, 0.0000600]
 
     const emitMove = throttle((lat, lng, brng, action) => {
       sendMove(lat, lng, action, brng)
@@ -523,8 +537,10 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
       lastRef.current = now
 
       const keys = keysRef.current
-      const isSprinting = keys.has('shift') || s.speedMode === 'sprint'
-      const curSpd = isSprinting ? SPRINT_SPD : (s.speedMode === 'jog' ? JOG_SPD : WALK_SPD)
+      const isSprinting = keys.has('shift')
+      const curSpd = isSprinting
+        ? Math.max(SPEED_LEVELS[s.speedLevel ?? 2], SPEED_LEVELS[4])
+        : SPEED_LEVELS[s.speedLevel ?? 2]
 
       let dx = 0, dz = 0
       if (keys.has('w') || keys.has('arrowup')) dz -= 1
@@ -561,16 +577,20 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
         // Mode-aware Camera Update
         let lookAheadDist = s.camOffsetM * 0.8
         let targetPitch = s.pitch
+        let camBearingOffset = 0   // 0 = forward, 180 = look from behind
 
         if (s.cameraMode === 'orbital') {
           lookAheadDist = 0; targetPitch = 85
         } else if (s.cameraMode === 'first-person') {
-          lookAheadDist = 0; targetPitch = s.pitch // Full vertical freedom
+          lookAheadDist = 0; targetPitch = s.pitch
         } else if (s.cameraMode === 'cinematic-back') {
-          lookAheadDist = 45; targetPitch = Math.max(30, s.pitch) // Preserve manual tilt
+          lookAheadDist = 45; targetPitch = Math.max(30, s.pitch)
+        } else if (s.cameraMode === 'back-cam') {
+          // Camera sits behind the character — shift center backward so character appears ahead
+          lookAheadDist = 28; camBearingOffset = 180; targetPitch = Math.max(50, s.pitch)
         }
 
-        const camPos = projectAhead(s.lat, s.lng, s.bearing, lookAheadDist)
+        const camPos = projectAhead(s.lat, s.lng, s.bearing + camBearingOffset, lookAheadDist)
 
         map.jumpTo({
           center: [camPos.lng, camPos.lat],
@@ -774,13 +794,29 @@ export default function StreetWorld({ startLat, startLng, onExit }) {
             <div className="street-lock-title">STREET MODE</div>
             <div className="street-lock-sub">Click anywhere to lock cursor and walk</div>
             <div className="street-lock-controls">
-              <div><kbd>W A S D</kbd> Walk</div>
-              <div><kbd>Shift</kbd> Sprint</div>
+              <div><kbd>W A S D</kbd> Move</div>
+              <div><kbd>G</kbd> Slower &nbsp; <kbd>H</kbd> Faster</div>
+              <div><kbd>Shift</kbd> Boost sprint</div>
+              <div><kbd>B</kbd> Back-cam view</div>
+              <div><kbd>C</kbd> Cycle camera mode</div>
               <div><kbd>Mouse</kbd> Look around</div>
               <div><kbd>Scroll</kbd> Zoom in / out</div>
               <div><kbd>Esc</kbd> Unlock / Exit</div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Back-cam badge */}
+      {cameraMode === 'back-cam' && (
+        <div className="street-backcam-badge">◀ BACK CAM</div>
+      )}
+
+      {/* Speed level badge */}
+      {locked && (
+        <div className="street-speed-badge">
+          {SPEED_LEVEL_NAMES[speedLevel].toUpperCase()}
+          <span className="street-speed-keys"> G ▼ H ▲</span>
         </div>
       )}
 

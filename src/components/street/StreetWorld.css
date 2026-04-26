@@ -360,3 +360,45 @@
 #ht-building-body {
   animation: crystalPulse 5s ease-in-out infinite;
 }
+
+/* ── Back-cam badge ── */
+.street-backcam-badge {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
+  background: rgba(0,0,0,0.72);
+  color: #00e5ff;
+  font: bold 13px monospace;
+  letter-spacing: 2px;
+  padding: 5px 18px;
+  border: 1px solid #00e5ff55;
+  border-radius: 4px;
+  pointer-events: none;
+  text-shadow: 0 0 10px #00e5ff;
+}
+
+/* ── Speed level badge ── */
+.street-speed-badge {
+  position: absolute;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
+  background: rgba(0,0,0,0.72);
+  color: #39ff14;
+  font: bold 13px monospace;
+  letter-spacing: 2px;
+  padding: 5px 18px;
+  border: 1px solid #39ff1455;
+  border-radius: 4px;
+  pointer-events: none;
+  text-shadow: 0 0 8px #39ff14;
+}
+
+.street-speed-keys {
+  color: #888;
+  font-size: 11px;
+  margin-left: 8px;
+}

@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import maplibregl from 'maplibre-gl'
 import { buildHumanoid, animateHumanoid, buildFlyingCar, animateFlyingCar } from './CharacterModel'
+import { PROC_POOL } from '../../data/billboards'
 
 function getOrigin(map) {
   const c = map.getCenter()
@@ -104,16 +105,22 @@ export class StreetCharacterLayer {
     this.npcCount      = 40
 
     // Proximity culling config
-    this.BB_LOAD_RADIUS   = 500   // metres — load when within this distance
-    this.BB_UNLOAD_RADIUS = 700   // metres — unload when beyond this
+    this.BB_LOAD_RADIUS    = 2000  // metres — load curated billboards within this distance
     this._bbUpdateThrottle = 0
+    this._lastSpawnPos     = null  // last position where procedural billboards were spawned
+    this.BB_SPAWN_INTERVAL = 35   // metres moved before spawning new random billboards
   }
 
   // ── Billboard proximity system ──────────────────────────────────────────────
 
-  // Pass the full AllBillboards array once at startup
+  // Pass the full AllBillboards array once at startup — immediately seed billboards at spawn point
   setBillboardPool(billboards) {
     this.billboardPool = billboards
+    // Seed the first zone right away using the start position
+    if (this._startLat != null) {
+      this._bbUpdateThrottle = 0   // bypass throttle for initial load
+      this.updateBillboardProximity(this._startLat, this._startLng)
+    }
   }
 
   // Haversine distance in metres
@@ -125,29 +132,55 @@ export class StreetCharacterLayer {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
   }
 
-  // Call this from the walk tick (throttled internally to every 2s)
+  // Call this from the walk tick (throttled internally to 400ms)
   updateBillboardProximity(playerLat, playerLng) {
     const now = Date.now()
-    if (now - this._bbUpdateThrottle < 2000) return
+    if (now - this._bbUpdateThrottle < 400) return
     this._bbUpdateThrottle = now
-    if (!this._ready || !this.billboardPool.length) return
+    if (!this._ready) return
 
-    // Unload distant
-    for (const [id, obj] of this.worldObjects) {
-      if (!obj._isBillboard) continue
-      const d = this._distM(playerLat, playerLng, obj.lat, obj.lng)
-      if (d > this.BB_UNLOAD_RADIUS) {
-        this.scene.remove(obj.mesh)
-        this.worldObjects.delete(id)
-      }
-    }
-
-    // Load nearby
+    // Load nearby curated billboards — never unload once shown
     for (const bb of this.billboardPool) {
       if (this.worldObjects.has(bb.id)) continue
       const d = this._distM(playerLat, playerLng, bb.lat, bb.lng)
       if (d <= this.BB_LOAD_RADIUS) {
         this.addWorldObject(bb.id, bb.lat, bb.lng, bb.type, bb, true)
+      }
+    }
+
+    // Spawn random billboards (including building-wall) when user moves far enough
+    const last = this._lastSpawnPos
+    if (!last || this._distM(playerLat, playerLng, last.lat, last.lng) > this.BB_SPAWN_INTERVAL) {
+      this._lastSpawnPos = { lat: playerLat, lng: playerLng }
+      this._spawnProceduralBillboards(playerLat, playerLng)
+    }
+  }
+
+  _spawnProceduralBillboards(lat, lng) {
+    if (!PROC_POOL || !PROC_POOL.length) return
+    const count = 6 + Math.floor(Math.random() * 4)   // 6–9 per zone
+    for (let i = 0; i < count; i++) {
+      const angle  = Math.random() * Math.PI * 2
+      const dist   = 12 + Math.random() * 70   // 12–82 m away (close & visible)
+      const dlat   = (dist / 111320) * Math.cos(angle)
+      const dlng   = (dist / (111320 * Math.cos(lat * Math.PI / 180))) * Math.sin(angle)
+      const bLat   = lat + dlat
+      const bLng   = lng + dlng
+      const id     = `prox-${Math.round(bLat * 1e6)}-${Math.round(bLng * 1e6)}-${i}`
+      if (this.worldObjects.has(id)) continue
+      const tmpl   = PROC_POOL[Math.floor(Math.random() * PROC_POOL.length)]
+
+      // ~35% of spawns are building-wall billboards with image panels
+      const isWall = Math.random() < 0.35
+      if (isWall) {
+        const wallData = {
+          ...tmpl,
+          _wallH:   8 + Math.random() * 22,  // 8–30 m up the building face
+          _facing:  [0, 90, 180, 270][Math.floor(Math.random() * 4)],
+        }
+        this.addWorldObject(id, bLat, bLng, 'building-wall', wallData, false)
+      } else {
+        this.addWorldObject(id, bLat, bLng, tmpl.type, tmpl, false)
       }
     }
   }
@@ -268,6 +301,102 @@ export class StreetCharacterLayer {
 
     const group = new THREE.Group()
     const hexColor = (str) => parseInt(str.replace('#',''), 16)
+
+    // ── Image-section canvas (for building-wall billboards) ──────────────────
+    const makeImageBillboard = (bb, w = 512, h = 400) => {
+      const c = document.createElement('canvas')
+      c.width = w; c.height = h
+      const ctx = c.getContext('2d')
+      const col = bb.color || '#00e5ff'
+      const acc = bb.accent || '#ffffff'
+      const imgH = Math.round(h * 0.44)
+
+      // Dark background
+      ctx.fillStyle = '#010610'
+      ctx.beginPath(); ctx.roundRect(2, 2, w-4, h-4, 14); ctx.fill()
+
+      // Glowing border
+      ctx.strokeStyle = col; ctx.lineWidth = 3
+      ctx.shadowColor = col; ctx.shadowBlur = 22
+      ctx.beginPath(); ctx.roundRect(2, 2, w-4, h-4, 14); ctx.stroke()
+      ctx.shadowBlur = 0
+
+      // ── IMAGE AREA ───────────────────────────────────────────────────────
+      const grad = ctx.createLinearGradient(8, 8, w-8, imgH)
+      grad.addColorStop(0, col + '55')
+      grad.addColorStop(0.5, acc + '22')
+      grad.addColorStop(1, col + '33')
+      ctx.fillStyle = grad
+      ctx.fillRect(8, 8, w-16, imgH - 8)
+
+      // Central brand icon drawn with canvas shapes
+      const cx = w / 2, cy = 8 + (imgH - 8) / 2
+      const r  = Math.min(w, imgH) * 0.22
+
+      // Outer ring
+      ctx.beginPath(); ctx.arc(cx, cy, r * 1.3, 0, Math.PI * 2)
+      ctx.strokeStyle = col + '66'; ctx.lineWidth = 2; ctx.stroke()
+
+      // Inner filled circle
+      const radG = ctx.createRadialGradient(cx - r*0.3, cy - r*0.3, 0, cx, cy, r)
+      radG.addColorStop(0, acc)
+      radG.addColorStop(0.6, col)
+      radG.addColorStop(1, col + '33')
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2)
+      ctx.fillStyle = radG; ctx.fill()
+
+      // Icon glyph
+      const glyphs = { ad:'★', hologram:'◈', technical:'⬡', ticker:'▲', wanted:'♦', tower:'◉', 'building-wall':'⬛' }
+      ctx.fillStyle = '#fff'
+      ctx.font = `bold ${Math.round(r * 1.1)}px system-ui`
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.shadowColor = acc; ctx.shadowBlur = 14
+      ctx.fillText(glyphs[bb.type] || '★', cx, cy)
+      ctx.shadowBlur = 0
+
+      // Scan lines over image area
+      ctx.strokeStyle = col + '18'; ctx.lineWidth = 1
+      for (let y = 10; y < imgH; y += 5) {
+        ctx.beginPath(); ctx.moveTo(8, y); ctx.lineTo(w-8, y); ctx.stroke()
+      }
+
+      // Divider
+      ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8
+      ctx.fillRect(8, imgH, w-16, 2)
+      ctx.shadowBlur = 0
+
+      // ── TEXT AREA ────────────────────────────────────────────────────────
+      // Brand row
+      ctx.fillStyle = col + '28'
+      ctx.fillRect(8, imgH + 4, w-16, 30)
+      ctx.fillStyle = col; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'left'
+      ctx.fillText((bb.brand || '').toUpperCase(), 18, imgH + 24)
+      ctx.textAlign = 'right'; ctx.fillStyle = acc + 'bb'
+      ctx.fillText(type.toUpperCase(), w-18, imgH + 24)
+
+      // Headline
+      ctx.fillStyle = '#ffffff'; ctx.font = `bold 30px system-ui`; ctx.textAlign = 'center'
+      ctx.shadowColor = col; ctx.shadowBlur = 12
+      ctx.fillText(bb.headline || '', w/2, imgH + 70)
+      ctx.shadowBlur = 0
+
+      // Subline
+      ctx.fillStyle = col; ctx.font = '15px monospace'; ctx.textAlign = 'center'
+      ctx.fillText(bb.subline || '', w/2, imgH + 102)
+
+      // Tech dots
+      if (bb.tech) {
+        for (let i = 0; i < 8; i++) {
+          ctx.beginPath(); ctx.arc(18 + i*14, h - 10, 3.5, 0, Math.PI*2)
+          ctx.fillStyle = i < 5 ? col : col + '33'; ctx.fill()
+        }
+      }
+
+      // Bottom accent bar
+      ctx.fillStyle = col; ctx.fillRect(8, h - 14, w-16, 3)
+
+      return new THREE.CanvasTexture(c)
+    }
 
     // ── Shared canvas billboard maker ────────────────────────────────────────
     const makeBillboardSprite = (bb, w = 512, h = 256) => {
@@ -564,6 +693,49 @@ export class StreetCharacterLayer {
       const light = new THREE.PointLight(col, 1.4, 18)
       light.position.set(0, 8, 0.5)
       group.add(light)
+    }
+
+    // ── BUILDING-WALL type — large image panel on building face ──────────────
+    else if (type === 'building-wall') {
+      const col    = hexColor(data.color || '#00e5ff')
+      const wallH  = data._wallH  || 14
+      const facing = data._facing || 0   // degrees: 0=north, 90=east, 180=south, 270=west
+
+      // Main panel with image
+      const tex   = makeImageBillboard(data, 512, 400)
+      const panel = new THREE.Mesh(
+        new THREE.PlaneGeometry(14, 11),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthTest: false })
+      )
+      panel.position.y = wallH
+      panel.rotation.y = -(facing * Math.PI) / 180
+      group.add(panel)
+
+      // Mount brackets on sides
+      for (const xOff of [-6, 6]) {
+        const bracket = new THREE.Mesh(
+          new THREE.BoxGeometry(0.35, 0.35, 2.5),
+          new THREE.MeshStandardMaterial({ color: 0x181818, metalness: 0.95 })
+        )
+        bracket.position.set(xOff * Math.cos(facing * Math.PI / 180), wallH, xOff * Math.sin(facing * Math.PI / 180))
+        group.add(bracket)
+      }
+
+      // Edge glow light
+      const glow = new THREE.PointLight(col, 2.0, 30)
+      glow.position.y = wallH
+      group.add(glow)
+
+      // Top & bottom LED strip (thin box)
+      for (const yOff of [-5.7, 5.7]) {
+        const strip = new THREE.Mesh(
+          new THREE.BoxGeometry(14.4, 0.25, 0.25),
+          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.5 })
+        )
+        strip.position.set(0, wallH + yOff, 0)
+        strip.rotation.y = -(facing * Math.PI) / 180
+        group.add(strip)
+      }
     }
 
     this.scene.add(group)

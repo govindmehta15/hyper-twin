@@ -104,7 +104,7 @@ export const BILLBOARD_DATA = [
 // Generates a tight grid of billboards around a city centre.
 // Called at runtime so we don't bloat the static array.
 
-const PROC_POOL = [
+export const PROC_POOL = [
   // brands cycling array
   { type:'ad',        headline:'AIRTEL 5G MAX',       subline:'1 GBPS IN YOUR POCKET',         color:'#e53935', accent:'#fff',    brand:'AIRTEL',       tech:true  },
   { type:'ad',        headline:'VI 5G ULTRA',         subline:'NETWORK RE-IMAGINED',           color:'#7b1fa2', accent:'#fff',    brand:'VI INDIA',     tech:true  },
