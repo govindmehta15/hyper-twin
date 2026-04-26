@@ -2,17 +2,28 @@ import { useEffect, useRef } from 'react'
 import { io } from 'socket.io-client'
 import { useWorldStore } from '../store/worldStore'
 
-// Probe ports 3001-3005 on the given host
+// Resolve server URL — works in dev (LAN) and production (deployed)
 async function findServer() {
-  // Allow explicit override via .env VITE_SERVER_URL
+  // 1. Explicit env override — ALWAYS set this in production (Railway/Vercel env vars)
+  //    e.g. VITE_SERVER_URL=https://hypertwin-server.up.railway.app
   if (import.meta.env.VITE_SERVER_URL) return import.meta.env.VITE_SERVER_URL
 
-  // If the page was opened from another device, use that host (not localhost)
-  const host = window.location.hostname
-  const hosts = host === 'localhost' || host === '127.0.0.1'
-    ? ['localhost']
-    : [host, 'localhost']   // try actual host first, fallback to localhost
+  // 2. Same origin — works when frontend + server are in one Railway service
+  try {
+    const r = await fetch('/health', { signal: AbortSignal.timeout(1000) })
+    if (r.ok) return window.location.origin
+  } catch {}
 
+  // 3. Local dev only — probe LAN + localhost
+  const host = window.location.hostname
+  const isLocal = host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168') || host.startsWith('10.')
+  if (!isLocal) {
+    // On a deployed domain with no VITE_SERVER_URL set — can't find server
+    console.error('[HyperTwin] VITE_SERVER_URL is not set! Players will not connect. Set it in Railway env vars and redeploy.')
+    return window.location.origin
+  }
+
+  const hosts = host === 'localhost' || host === '127.0.0.1' ? ['localhost'] : [host, 'localhost']
   for (const h of hosts) {
     for (const port of [3001, 3002, 3003, 3004, 3005]) {
       try {
@@ -21,7 +32,7 @@ async function findServer() {
       } catch {}
     }
   }
-  return `http://${host}:3001`
+  return `http://localhost:3001`
 }
 export const serverPromise = findServer()
 
@@ -55,7 +66,12 @@ export function useMultiplayer(playerName) {
     serverPromise.then(url => {
       if (cancelled) return
 
-      socket = io(url, { transports: ['websocket'] })
+      socket = io(url, {
+        transports: ['polling', 'websocket'],  // polling first — required for Railway/proxies
+        upgrade: true,
+        reconnectionAttempts: 10,
+        reconnectionDelay: 1000,
+      })
 
       socket.on('connect', () => {
         // Use stored position if valid (on land), otherwise let server assign spawn city
