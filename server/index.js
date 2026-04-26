@@ -16,10 +16,6 @@ app.get('/health', (_, res) => res.json({ ok: true }))
 // Serve built frontend in production (one-service Railway deploy)
 const distPath = path.join(__dirname, '..', 'dist')
 app.use(express.static(distPath))
-// SPA fallback — all non-API routes return index.html
-app.get(/^(?!\/api|\/health|\/socket\.io).*/, (_, res) => {
-  res.sendFile(path.join(distPath, 'index.html'))
-})
 
 const server = http.createServer(app)
 const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'] } })
@@ -359,6 +355,9 @@ setInterval(fetchQuakes,        60_000)
 setInterval(fetchFlights,      120_000)   // 2 min — avoids OpenSky 429
 setInterval(fetchISS,           10_000)   // 10s — ISS moves fast
 setInterval(fetchNaturalEvents, 300_000)  // 5 min
+
+// SPA fallback — must be last, after all API + socket routes
+app.use((req, res) => res.sendFile(path.join(distPath, 'index.html')))
 
 // ─── Server listen ────────────────────────────────────────────────────────────
 function tryListen(port) {
