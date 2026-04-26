@@ -13,6 +13,10 @@ import LiveStats from './components/LiveStats'
 import TimeControl from './components/TimeControl'
 import StreetWorld from './components/street/StreetWorld'
 import LoadingOverlay from './components/LoadingOverlay'
+import MultiplayerHub from './components/MultiplayerHub'
+import ChatBotDock from './components/ChatBot'
+import VideoCallDock from './components/VideoCall'
+import { registerEnterStreet } from './hooks/useAppActions'
 import './App.css'
 
 function MultiplayerBridge({ name }) {
@@ -69,7 +73,11 @@ export default function App() {
 
   const handleJoin   = useCallback((name) => { setPlayerName(name); setJoined(true) }, [])
   const toggleLayer  = useCallback((key) => setLayers(p => ({ ...p, [key]: !p[key] })), [])
-  const enterStreet  = useCallback((lat, lng) => { setStreetEntry({ lat, lng }); setMode('street'); sendMove(lat, lng, 'walking') }, [])
+  const enterStreet  = useCallback((lat, lng) => {
+    setStreetEntry({ lat, lng }); setMode('street'); sendMove(lat, lng, 'walking')
+  }, [])
+  // Register so ChatBot and MultiplayerHub can trigger navigation without prop drilling
+  useEffect(() => { registerEnterStreet(enterStreet) }, [enterStreet])
   const exitStreet   = useCallback(() => setMode('globe'), [])
 
   if (!joined) return <JoinScreen onJoin={handleJoin} />
@@ -83,6 +91,12 @@ export default function App() {
       <SpeechCleaner />
       <WeatherFetcher />
       <AchievementToast />
+      {/* Floating multiplayer hub — visible in both globe and street modes */}
+      {self && <MultiplayerHub />}
+      {/* Multiple chatbot windows — rendered on top of everything */}
+      <ChatBotDock />
+      {/* Voice / video call overlay */}
+      <VideoCallDock />
 
       {/* ── Top bar ── */}
       <header className="top-bar">

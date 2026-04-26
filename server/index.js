@@ -315,6 +315,21 @@ io.on('connection', (socket) => {
     io.emit('achievement:unlocked', { playerId: socket.id, playerName: p.name, ...data })
   })
 
+  // ── WebRTC data-channel signaling relay ──────────────────────────────────
+  socket.on('webrtc:offer',     ({ to, offer })     => socket.to(to).emit('webrtc:offer',     { from: socket.id, offer }))
+  socket.on('webrtc:answer',    ({ to, answer })    => socket.to(to).emit('webrtc:answer',    { from: socket.id, answer }))
+  socket.on('webrtc:ice',       ({ to, candidate }) => socket.to(to).emit('webrtc:ice',       { from: socket.id, candidate }))
+
+  // ── Voice / Video call signaling relay ────────────────────────────────────
+  socket.on('call:offer',    ({ to, offer, callType }) => {
+    const p = players.get(socket.id)
+    socket.to(to).emit('call:offer', { from: socket.id, callerName: p?.name || 'Unknown', callerColor: p?.color || '#63b3ed', offer, callType })
+  })
+  socket.on('call:answer',   ({ to, answer })    => socket.to(to).emit('call:answer',   { from: socket.id, answer }))
+  socket.on('call:ice',      ({ to, candidate }) => socket.to(to).emit('call:ice',      { from: socket.id, candidate }))
+  socket.on('call:reject',   ({ to })            => socket.to(to).emit('call:rejected', { from: socket.id }))
+  socket.on('call:end',      ({ to })            => socket.to(to).emit('call:ended',    { from: socket.id }))
+
   socket.on('disconnect', () => {
     const p = players.get(socket.id)
     if (p) { console.log(`[-] ${p.name} disconnected`); io.emit('player:left', socket.id); players.delete(socket.id) }
