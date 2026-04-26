@@ -4,6 +4,7 @@ import { Server } from 'socket.io'
 import cors from 'cors'
 import axios from 'axios'
 import path from 'path'
+import fs from 'fs'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -357,14 +358,22 @@ setInterval(fetchISS,           10_000)   // 10s — ISS moves fast
 setInterval(fetchNaturalEvents, 300_000)  // 5 min
 
 // SPA fallback — must be last, after all API + socket routes
-app.use((req, res) => res.sendFile(path.join(distPath, 'index.html')))
+const indexHtml = path.join(distPath, 'index.html')
+app.use((req, res) => {
+  if (fs.existsSync(indexHtml)) {
+    res.sendFile(indexHtml)
+  } else {
+    res.status(200).send('<h2>HyperTwin server running. Frontend not built yet.</h2>')
+  }
+})
 
 // ─── Server listen ────────────────────────────────────────────────────────────
-function tryListen(port) {
-  server.listen(port, '0.0.0.0', () => console.log(`🌍 HyperTwin server on port ${port} (all interfaces)`))
-  server.once('error', err => {
-    if (err.code === 'EADDRINUSE') { console.log(`Port ${port} busy, trying ${port+1}`); server.close(); tryListen(port+1) }
-    else throw err
-  })
-}
-tryListen(Number(process.env.PORT) || 3001)
+const PORT = Number(process.env.PORT) || 3001
+console.log(`[startup] NODE_ENV=${process.env.NODE_ENV} PORT=${process.env.PORT} dist=${distPath}`)
+console.log(`[startup] dist exists: ${fs.existsSync(distPath)}`)
+console.log(`[startup] index.html exists: ${fs.existsSync(indexHtml)}`)
+
+process.on('uncaughtException', err => console.error('[crash]', err))
+process.on('unhandledRejection', err => console.error('[rejection]', err))
+
+server.listen(PORT, '0.0.0.0', () => console.log(`🌍 HyperTwin server running on port ${PORT}`))
