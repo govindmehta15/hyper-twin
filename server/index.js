@@ -3,11 +3,23 @@ import http from 'http'
 import { Server } from 'socket.io'
 import cors from 'cors'
 import axios from 'axios'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const app = express()
 app.use(cors())
 app.use(express.json())
 app.get('/health', (_, res) => res.json({ ok: true }))
+
+// Serve built frontend in production (one-service Railway deploy)
+const distPath = path.join(__dirname, '..', 'dist')
+app.use(express.static(distPath))
+// SPA fallback — all non-API routes return index.html
+app.get(/^(?!\/api|\/health|\/socket\.io).*/, (_, res) => {
+  res.sendFile(path.join(distPath, 'index.html'))
+})
 
 const server = http.createServer(app)
 const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'] } })
