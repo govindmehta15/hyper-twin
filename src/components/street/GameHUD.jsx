@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useWorldStore } from '../../store/worldStore'
+import { AudioFX } from '../../utils/AudioFX'
 import './GameHUD.css'
 
 const COMPASS_DIRS = ['N','NE','E','SE','S','SW','W','NW']
@@ -88,6 +89,14 @@ export default function GameHUD({
     if (!self) return false
     return Math.hypot(p.lat - (self.lat || 0), p.lng - (self.lng || 0)) < 0.005
   }).length
+
+  const prevNearbyRef = useRef(nearbyCount)
+  useEffect(() => {
+    if (nearbyCount > prevNearbyRef.current) {
+      AudioFX.playProximityPing()
+    }
+    prevNearbyRef.current = nearbyCount
+  }, [nearbyCount])
 
   return (
     <div className="game-hud">

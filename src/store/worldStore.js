@@ -12,6 +12,15 @@ export const useWorldStore = create((set, get) => ({
   upsertPlayer: (p) => set(s => ({ players: { ...s.players, [p.id]: { ...s.players[p.id], ...p } } })),
   removePlayer: (id) => set(s => { const next = { ...s.players }; delete next[id]; return { players: next } }),
 
+  // ── Rooms (Group Calls) ───────────────────────────────────────────────────
+  rooms: [],
+  setRooms: (rooms) => set({ rooms }),
+  activeRoom: null,
+  setActiveRoom: (roomId) => set({ activeRoom: roomId }),
+  roomMessages: [],
+  addRoomMessage: (msg) => set(s => ({ roomMessages: [...s.roomMessages.slice(-199), msg] })),
+  clearRoomMessages: () => set({ roomMessages: [] }),
+
   // ── Chat ──────────────────────────────────────────────────────────────────
   messages: [],
   addMessage: (msg) => set(s => ({ messages: [...s.messages.slice(-199), msg] })),

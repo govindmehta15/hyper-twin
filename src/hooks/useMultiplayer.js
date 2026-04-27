@@ -55,6 +55,7 @@ export function useMultiplayer(playerName) {
     addMessage, setMessages, setQuakes, setFlights,
     setPosts, addPost, updatePost, setSpeaking, setRecentAchievement,
     setISS, setWildfires,
+    setRooms, addRoomMessage, clearRoomMessages, setActiveRoom
   } = useWorldStore()
 
   const nameRef = useRef(playerName)
@@ -84,7 +85,7 @@ export function useMultiplayer(playerName) {
         })
       })
 
-      socket.on('world:state', ({ players, messages, posts, quakes, flights, iss, wildfires }) => {
+      socket.on('world:state', ({ players, messages, posts, quakes, flights, iss, wildfires, rooms }) => {
         setPlayers(players)
         setMessages(messages)
         setPosts(posts.reverse())
@@ -92,11 +93,18 @@ export function useMultiplayer(playerName) {
         setFlights(flights)
         if (iss) setISS(iss)
         if (wildfires) setWildfires(wildfires)
+        if (rooms) setRooms(rooms)
         // Signal that initial sync is complete
         useWorldStore.getState().setLoadingStatus('data', true)
       })
       socket.on('iss:update',       (d) => setISS(d))
       socket.on('wildfires:update', (w) => setWildfires(w))
+      socket.on('rooms:update',     (r) => setRooms(r))
+      socket.on('room:chat_message',(m) => addRoomMessage(m))
+      socket.on('room:closed',      () => {
+        setActiveRoom(null)
+        clearRoomMessages()
+      })
 
       socket.on('player:joined', (p) => {
         if (p.id === socket.id) setSelf(p)
@@ -153,4 +161,32 @@ export function commentOnPost(postId, text) {
 
 export function unlockAchievement(id, label, xpReward) {
   socket?.emit('achievement:unlock', { id, label, xpReward })
+}
+
+// ── Room Actions ──────────────────────────────────────────────────────────────
+export function createRoom() {
+  socket?.emit('room:create')
+}
+
+export function joinRoom(roomId) {
+  socket?.emit('room:join', { roomId })
+  useWorldStore.getState().setActiveRoom(roomId)
+}
+
+export function leaveRoom(roomId) {
+  socket?.emit('room:leave', { roomId })
+  useWorldStore.getState().setActiveRoom(null)
+  useWorldStore.getState().clearRoomMessages()
+}
+
+export function requestMic(roomId) {
+  socket?.emit('room:request_mic', { roomId })
+}
+
+export function grantMic(roomId, peerId) {
+  socket?.emit('room:grant_mic', { roomId, peerId })
+}
+
+export function sendRoomChat(roomId, text) {
+  socket?.emit('room:chat', { roomId, text })
 }

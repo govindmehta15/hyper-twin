@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useMediaRTC, mediaRTCManager } from '../hooks/useMediaRTC'
 import { useWorldStore } from '../store/worldStore'
 import { teleportTo } from '../hooks/useAppActions'
+import { AudioFX } from '../utils/AudioFX'
 import './VideoCall.css'
 
 function RemoteVideo({ stream, callType }) {
@@ -88,6 +89,26 @@ export default function VideoCallDock() {
   const self    = useWorldStore(s => s.self)
   const players = useWorldStore(s => s.players)
   const { calls, incoming, acceptCall, rejectCall } = useMediaRTC(self?.id)
+
+  // Play incoming ringtone
+  useEffect(() => {
+    if (incoming) {
+      AudioFX.playRingtone(true)
+    } else {
+      AudioFX.stopRingtone()
+    }
+    return () => AudioFX.stopRingtone()
+  }, [incoming])
+
+  // Play outgoing ringback tone
+  useEffect(() => {
+    const isCalling = [...calls.values()].some(c => c.state === 'calling')
+    if (isCalling && !incoming) {
+      AudioFX.playRingtone(false)
+    } else if (!incoming) {
+      AudioFX.stopRingtone()
+    }
+  }, [calls, incoming])
 
   return (
     <>

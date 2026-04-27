@@ -25,6 +25,7 @@ const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'] } 
 const players  = new Map()
 const messages = []
 const posts    = []
+const rooms    = new Map() // { id, hostId, hostName, hostColor, members: Set, speakers: Set }
 
 let cachedQuakes   = []
 let cachedFlights  = []
@@ -223,6 +224,7 @@ io.on('connection', (socket) => {
     flights: cachedFlights,
     iss: cachedISS,
     wildfires: cachedWildfires,
+    rooms: Array.from(rooms.values()).map(r => ({ ...r, members: [...r.members], speakers: [...r.speakers] }))
   })
 
   socket.on('player:join', (data) => {
@@ -339,9 +341,85 @@ io.on('connection', (socket) => {
   socket.on('call:reject',   ({ to })            => socket.to(to).emit('call:rejected', { from: socket.id }))
   socket.on('call:end',      ({ to })            => socket.to(to).emit('call:ended',    { from: socket.id }))
 
+  // ── Group Call (Room) System ──────────────────────────────────────────────
+  const emitRoomsUpdate = () => {
+    io.emit('rooms:update', Array.from(rooms.values()).map(r => ({ ...r, members: [...r.members], speakers: [...r.speakers] })))
+  }
+
+  socket.on('room:create', () => {
+    const p = players.get(socket.id)
+    if (!p) return
+    const roomId = `room_${socket.id}`
+    rooms.set(roomId, { id: roomId, hostId: socket.id, hostName: p.name, hostColor: p.color, members: new Set([socket.id]), speakers: new Set([socket.id]) })
+    socket.join(roomId)
+    emitRoomsUpdate()
+  })
+
+  socket.on('room:join', ({ roomId }) => {
+    const r = rooms.get(roomId)
+    if (!r) return
+    r.members.add(socket.id)
+    socket.join(roomId)
+    emitRoomsUpdate()
+  })
+
+  socket.on('room:leave', ({ roomId }) => {
+    const r = rooms.get(roomId)
+    if (!r) return
+    r.members.delete(socket.id)
+    r.speakers.delete(socket.id)
+    socket.leave(roomId)
+    if (r.hostId === socket.id || r.members.size === 0) {
+      rooms.delete(roomId) // close room if host leaves or empty
+      io.to(roomId).emit('room:closed')
+    }
+    emitRoomsUpdate()
+  })
+
+  socket.on('room:request_mic', ({ roomId }) => {
+    const r = rooms.get(roomId)
+    if (r) socket.to(r.hostId).emit('room:mic_requested', { peerId: socket.id })
+  })
+
+  socket.on('room:grant_mic', ({ roomId, peerId }) => {
+    const r = rooms.get(roomId)
+    if (r && r.hostId === socket.id) {
+      r.speakers.add(peerId)
+      socket.to(peerId).emit('room:mic_granted')
+      emitRoomsUpdate()
+    }
+  })
+
+  socket.on('room:chat', ({ roomId, text }) => {
+    const p = players.get(socket.id)
+    if (!p) return
+    const msg = { id: Date.now()+Math.random(), roomId, playerId: socket.id, playerName: p.name, playerColor: p.color, text: text.slice(0,200), time: Date.now() }
+    io.to(roomId).emit('room:chat_message', msg)
+  })
+
+  // Room WebRTC mesh signaling
+  socket.on('room:offer',  ({ roomId, to, offer }) => socket.to(to).emit('room:offer', { from: socket.id, offer }))
+  socket.on('room:answer', ({ roomId, to, answer }) => socket.to(to).emit('room:answer', { from: socket.id, answer }))
+  socket.on('room:ice',    ({ roomId, to, candidate }) => socket.to(to).emit('room:ice', { from: socket.id, candidate }))
+
   socket.on('disconnect', () => {
     const p = players.get(socket.id)
     if (p) { console.log(`[-] ${p.name} disconnected`); io.emit('player:left', socket.id); players.delete(socket.id) }
+    
+    // Cleanup rooms
+    let roomsUpdated = false
+    for (const [roomId, r] of rooms) {
+      if (r.members.has(socket.id)) {
+        r.members.delete(socket.id)
+        r.speakers.delete(socket.id)
+        if (r.hostId === socket.id || r.members.size === 0) {
+          rooms.delete(roomId)
+          io.to(roomId).emit('room:closed')
+        }
+        roomsUpdated = true
+      }
+    }
+    if (roomsUpdated) emitRoomsUpdate()
   })
 })
 
